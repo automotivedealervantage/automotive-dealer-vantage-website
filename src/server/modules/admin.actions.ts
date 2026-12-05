@@ -160,3 +160,130 @@ export async function toggleCustomerTypesAction(ids: string[]): Promise<ActionSt
 export async function deleteCustomerTypesAction(ids: string[]): Promise<ActionState> {
   return deleteRecords("customerTypes", ids, "customer type", (c) => c.name);
 }
+
+/* ---------- Dealer / branch status and delete (Super Admin) ---------- */
+
+/** Collections holding a dealer's or branch's working data. While any exist, the account can only be made inactive. */
+const DATA_COLLECTIONS = [
+  ["vehicles", "vehicle"],
+  ["claims", "warranty/FSC claim"],
+  ["otherClaims", "other claim"],
+  ["accidentClaims", "accident claim"],
+  ["tat", "TAT job"],
+  ["serviceVehicles", "service tracker vehicle"],
+  ["creditBills", "credit bill"],
+  ["motorChassis", "motor/chassis case"],
+  ["supportTickets", "support ticket"],
+  ["emailLogs", "email log"],
+] as const;
+
+/** e.g. ["3 vehicle(s)", "1 TAT job(s)"] for records linked to the dealer or branch. */
+async function linkedData(field: "dealerId" | "branchId", id: string): Promise<string[]> {
+  const store = getStore();
+  const counts = await Promise.all(
+    DATA_COLLECTIONS.map(async ([collection, label]) => {
+      const rows = await store.list(collection, { [field]: id } as never);
+      return rows.length ? `${rows.length} ${label}(s)` : "";
+    }),
+  );
+  return counts.filter(Boolean);
+}
+
+function cleanIds(ids: string[]): string[] {
+  return [...new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === "string" && id.length > 0 && id.length < 80))].slice(0, 200);
+}
+
+function summary(done: number, what: string, blocked: string[]): ActionState {
+  if (!blocked.length) return { ok: true, message: `${done} ${what}.` };
+  const text = `${done ? `${done} ${what}. ` : ""}Not deleted: ${blocked.join(" ")}`;
+  return done ? { ok: true, message: text } : { error: text };
+}
+
+export async function setDealersActiveAction(active: boolean, ids: string[]): Promise<ActionState> {
+  return guarded(async () => {
+    const user = await assertSuperAdmin();
+    const store = getStore();
+    let n = 0;
+    for (const id of cleanIds(ids)) {
+      const dealer = await store.get("dealers", id);
+      if (!dealer || dealer.active === active) continue;
+      await store.update("dealers", id, { active });
+      await audit(user, "status", "dealer", id, `${dealer.code}: ${active ? "activated" : "deactivated"}`, { dealerId: id, branchId: "" });
+      n++;
+    }
+    return { ok: true, message: `${n} dealer(s) ${active ? "activated" : "deactivated"}.${active ? "" : " Their users (and all their branches) can no longer log in."}` };
+  });
+}
+
+export async function setBranchesActiveAction(active: boolean, ids: string[]): Promise<ActionState> {
+  return guarded(async () => {
+    const user = await assertSuperAdmin();
+    const store = getStore();
+    let n = 0;
+    for (const id of cleanIds(ids)) {
+      const branch = await store.get("branches", id);
+      if (!branch || branch.active === active) continue;
+      await store.update("branches", id, { active });
+      await audit(user, "status", "branch", id, `${branch.code}: ${active ? "activated" : "deactivated"}`, { dealerId: branch.dealerId, branchId: id });
+      n++;
+    }
+    return { ok: true, message: `${n} branch(es) ${active ? "activated" : "deactivated"}.${active ? "" : " Their users can no longer log in."}` };
+  });
+}
+
+/** Deletes branches that have no working data yet (with their customer types). Others must be made inactive. */
+export async function deleteBranchesAction(ids: string[]): Promise<ActionState> {
+  return guarded(async () => {
+    const user = await assertSuperAdmin();
+    const store = getStore();
+    const blocked: string[] = [];
+    let done = 0;
+    for (const id of cleanIds(ids)) {
+      const branch = await store.get("branches", id);
+      if (!branch) continue;
+      const linked = await linkedData("branchId", id);
+      if (linked.length) {
+        blocked.push(`${branch.code} has ${linked.join(", ")}; make it Inactive instead.`);
+        continue;
+      }
+      const types = await store.list("customerTypes", { branchId: id });
+      await store.transaction(async (tx) => {
+        for (const t of types) await tx.remove("customerTypes", t.id);
+        await tx.remove("branches", id);
+        await audit(user, "delete", "branch", id, `Deleted branch ${branch.code} (${branch.name})`, { dealerId: branch.dealerId, branchId: id }, tx);
+      });
+      done++;
+    }
+    return summary(done, "branch(es) deleted", blocked);
+  });
+}
+
+/** Deletes dealers that have no branches and no working data yet. Others must be made inactive. */
+export async function deleteDealersAction(ids: string[]): Promise<ActionState> {
+  return guarded(async () => {
+    const user = await assertSuperAdmin();
+    const store = getStore();
+    const blocked: string[] = [];
+    let done = 0;
+    for (const id of cleanIds(ids)) {
+      const dealer = await store.get("dealers", id);
+      if (!dealer) continue;
+      const branches = await store.list("branches", { dealerId: id });
+      const linked = await linkedData("dealerId", id);
+      if (branches.length || linked.length) {
+        const parts = [branches.length ? `${branches.length} branch(es)` : "", ...linked].filter(Boolean);
+        blocked.push(`${dealer.code} has ${parts.join(", ")}; delete empty branches first or make it Inactive.`);
+        continue;
+      }
+      const [types, settings] = await Promise.all([store.list("customerTypes", { dealerId: id }), store.list("emailSettings", { dealerId: id })]);
+      await store.transaction(async (tx) => {
+        for (const t of types) await tx.remove("customerTypes", t.id);
+        for (const s of settings) await tx.remove("emailSettings", s.id);
+        await tx.remove("dealers", id);
+        await audit(user, "delete", "dealer", id, `Deleted dealer ${dealer.code} (${dealer.name})`, { dealerId: id, branchId: "" }, tx);
+      });
+      done++;
+    }
+    return summary(done, "dealer(s) deleted", blocked);
+  });
+}
