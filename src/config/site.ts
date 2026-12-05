@@ -21,7 +21,8 @@ export const siteConfig = {
   description:
     "A modular Dealer Management System that brings vehicle records, Warranty, FSC and accident claims, workshop TAT, service follow-up, credit billing, reports and support into one operating view.",
   url: clean(process.env.NEXT_PUBLIC_SITE_URL) || "http://localhost:3000",
-  dmsLoginUrl: clean(process.env.NEXT_PUBLIC_DMS_LOGIN_URL),
+  // The DMS runs in this same app; override only if it moves to its own domain.
+  dmsLoginUrl: clean(process.env.NEXT_PUBLIC_DMS_LOGIN_URL) || "/login",
   contact: {
     email: clean(process.env.NEXT_PUBLIC_CONTACT_EMAIL),
     phone: clean(process.env.NEXT_PUBLIC_CONTACT_PHONE),

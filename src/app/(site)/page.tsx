@@ -1,8 +1,8 @@
 import Image from "next/image";
-import { DashboardPreview } from "@/components/DashboardPreview";
-import { Header } from "@/components/Header";
-import { Icon } from "@/components/Icon";
-import { ModulesExplorer } from "@/components/ModulesExplorer";
+import { DashboardPreview } from "@/components/site/DashboardPreview";
+import { Header } from "@/components/site/Header";
+import { Icon } from "@/components/site/Icon";
+import { ModulesExplorer } from "@/components/site/ModulesExplorer";
 import { hasContact, siteConfig } from "@/config/site";
 import {
   areas,

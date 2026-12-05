@@ -1,6 +1,24 @@
 import type { NextConfig } from "next";
 
+const isDev = process.env.NODE_ENV !== "production";
+
+// Strict Content Security Policy. Next.js needs 'unsafe-inline' for its
+// inline bootstrap scripts unless nonces are used; eval only in development.
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+].join("; ");
+
 const securityHeaders = [
+  { key: "Content-Security-Policy", value: csp },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -10,9 +28,19 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Dev only: also allow http://127.0.0.1:3000.
+  allowedDevOrigins: ["127.0.0.1"],
   reactStrictMode: true,
+  serverExternalPackages: ["exceljs", "bcryptjs"],
   images: {
     formats: ["image/avif", "image/webp"],
+  },
+  experimental: {
+    // Two root layouts (public website + DMS), so 404s for unknown URLs come from app/global-not-found.tsx.
+    globalNotFound: true,
+    serverActions: {
+      bodySizeLimit: "6mb",
+    },
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

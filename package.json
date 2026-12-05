@@ -2,18 +2,26 @@
   "name": "automotive-dealer-vantage-website",
   "version": "1.0.0",
   "private": true,
-  "description": "Public website for Automotive Dealer Vantage Management (DMS)",
+  "description": "Automotive Dealer Vantage Management: public website and DMS (Super Admin, Dealer, Branch) in one app",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "reset-demo": "node -e \"require('fs').rmSync('.data',{recursive:true,force:true});console.log('Demo data removed. It is re-created on next start.')\"",
+    "firebase:env": "node scripts/firebase-env.mjs"
   },
   "dependencies": {
+    "bcryptjs": "3.0.3",
+    "exceljs": "4.4.0",
+    "firebase-admin": "14.5.1",
+    "jose": "6.2.19",
     "next": "16.5.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "24.19.4",

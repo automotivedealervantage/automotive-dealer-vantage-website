@@ -5,7 +5,7 @@
  * live (SMS OTP, OCR, TVS API) must not be listed here.
  */
 
-import type { IconName } from "@/components/Icon";
+import type { IconName } from "@/components/site/Icon";
 
 export const navLinks = [
   { href: "#platform", label: "Platform" },
