@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { jwtVerify } from "jose";
+import { SESSION_AUDIENCE, SESSION_COOKIE } from "@/lib/app";
 
 /**
  * Optimistic gate: only the public website and login pages are reachable without a valid signed
@@ -10,13 +11,12 @@ import { jwtVerify } from "jose";
 const PUBLIC_PATHS = ["/login", "/forgot-password", "/auth/signout"];
 // The public website (home page) and crawler files need no login.
 const PUBLIC_EXACT = ["/", "/robots.txt", "/sitemap.xml"];
-const SESSION_COOKIE = "adv_session";
 
 async function hasValidSession(token: string | undefined): Promise<boolean> {
   const secret = process.env.SESSION_SECRET ?? "";
   if (!token || secret.length < 32) return false;
   try {
-    await jwtVerify(token, new TextEncoder().encode(secret), { algorithms: ["HS256"], issuer: "adv-dms", audience: "adv-dms" });
+    await jwtVerify(token, new TextEncoder().encode(secret), { algorithms: ["HS256"], issuer: SESSION_AUDIENCE, audience: SESSION_AUDIENCE });
     return true;
   } catch {
     return false;

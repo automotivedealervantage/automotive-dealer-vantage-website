@@ -4,7 +4,6 @@ import type { ModuleKey, SessionUser } from "@/lib/permissions";
 import type { Column, Row } from "@/lib/table";
 import type { SP } from "./common";
 import { listAccidents, accidentColumns } from "./modules/accident";
-import { auditColumns, branchColumns, dealerColumns, listAudit, listBranches, listDealers } from "./modules/admin";
 import { alertColumns, listAlerts } from "./modules/alerts";
 import { CLAIM_KINDS, claimColumns, listClaims } from "./modules/claims";
 import { emailLogColumns, listEmailLogs } from "./modules/email";
@@ -24,9 +23,6 @@ export interface ExportDef {
 
 /** Every Excel export. Each uses the same list function (scope + filters) as its screen. */
 export const EXPORTS: Record<string, ExportDef> = {
-  dealers: { module: "adminSetup", title: "Dealers", columns: dealerColumns, rows: (_u, sp) => listDealers(sp) },
-  branches: { module: "adminSetup", title: "Branches", columns: branchColumns, rows: (_u, sp) => listBranches(sp) },
-  audit: { module: "auditLog", title: "Audit log", columns: auditColumns, rows: (_u, sp) => listAudit(sp) },
   vehicles: { module: "vehicles", title: "Vehicle Master", columns: vehicleColumns, rows: async (u, sp) => (await listVehicles(u, sp, "all", todayIST())).rows },
   "vehicles-sold": { module: "vehicles", title: "Sold vehicles", columns: soldColumns, rows: async (u, sp) => (await listVehicles(u, sp, "sold", todayIST())).rows },
   "vehicles-transfer": { module: "vehicles", title: "Other dealer sales", columns: transferColumns, rows: async (u, sp) => (await listVehicles(u, sp, "transfer", todayIST())).rows },

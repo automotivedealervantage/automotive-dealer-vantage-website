@@ -1,18 +1,17 @@
 # Automotive Dealer Vantage Management
 
-Public website **and** the Dealer Management System (DMS) in one Next.js app, served on the main domain.
+Public website **and** the Dealer Management System (DMS) for **Dealer and Branch** logins, in one Next.js app on the main domain.
 
-- `/` is the public website. **Login** opens `/login`.
-- Everything behind `/login` is the DMS: Super Admin, Dealer and Branch logins with Sales / Service / Admin departments.
+- `/` is the public website. **Login** opens `/login` (Dealer or Branch, with Sales / Service / Admin departments).
+- **Super Admin is not here.** It has its own app on the admin subdomain: the `automotive-dealer-vantage-admin` repository. Both apps share the same Firestore data.
 - **Stack:** Next.js 16 (App Router), React 19 and TypeScript, with plain CSS (no UI framework).
-- **Auth:** a signed, HTTP-only session cookie (JWT, HS256). Passwords are hashed with bcrypt.
-- **Data:** goes through a `DataStore` interface with two implementations:
-  - `DATA_STORE=local`: fake demo data in `.data/store.json`, for local demos only.
-  - `DATA_STORE=firebase`: Cloud Firestore through the Firebase Admin SDK (server only). Production (Vercel) must use this.
+- **Auth:** a signed, HTTP-only session cookie (JWT, HS256). Passwords are hashed with bcrypt and stored in Firestore.
+- **Data:** Cloud Firestore through the Firebase Admin SDK (server only). No demo or pre-built data.
 - **Excel exports and uploads:** handled server-side with `exceljs`.
 
-> The separate `automotive-dealer-vantage-admin` repository holds an earlier stand-alone version of the DMS
-> (for a future subdomain setup). This repository is the one that is deployed.
+> The two repositories share the same core code (`src/lib`, `src/server`, `src/components`, the DMS pages).
+> `src/lib/app.ts` sets which app it is (`APP_KIND`): `"dealer"` here, `"admin"` in the admin repo.
+> Change shared code in both repositories.
 
 ## Getting started
 
@@ -20,15 +19,11 @@ Requires Node.js 20.9 or newer.
 
 ```bash
 npm install
-cp .env.example .env.local      # then set SESSION_SECRET and SUPERADMIN_PASSWORD
+cp .env.example .env.local      # then set SESSION_SECRET and the FIREBASE_* values
 npm run dev                     # http://localhost:3000
 ```
 
-The Super Admin account is created from the `SUPERADMIN_*` values the first time someone logs in as Super Admin.
-
-With `DATA_STORE=local`, demo dealers, branches and records are created in `.data/store.json` on first start.
-The demo login IDs and password are written to `.data/DEMO_LOGINS.md` (git-ignored; never commit or share it).
-To start the demo data over, stop the server, run `npm run reset-demo` and start again.
+Dealer and branch logins are created by Super Admin in the admin app (run it on port 3001).
 
 | Script | Purpose |
 | --- | --- |
@@ -36,7 +31,6 @@ To start the demo data over, stop the server, run `npm run reset-demo` and start
 | `npm run build` / `npm start` | Production build / server |
 | `npm run typecheck` | TypeScript check |
 | `npm run lint` | ESLint |
-| `npm run reset-demo` | Delete local demo data (re-created on next start) |
 | `npm run firebase:env -- "<key.json>"` | Copy a Firebase service-account key into `.env.local` and test the connection |
 
 ## Environment variables
@@ -47,12 +41,11 @@ See `.env.example`. Never commit `.env.local` or any key file.
 |---|---|---|
 | `SESSION_SECRET` | Yes | 32+ random characters; signs login sessions. Use a different value per environment. |
 | `SESSION_HOURS` | No | Session length in hours (default 12). |
-| `DATA_STORE` | Yes | `firebase` on Vercel; `local` only for local demos. |
-| `SUPERADMIN_ID` / `SUPERADMIN_PASSWORD` / `SUPERADMIN_MOBILE` | Yes | Creates the Super Admin on first login. |
-| `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY` | With Firebase | Service account (server only). |
+| `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY` | Yes | Service account (server only). Same project as the admin app. |
 | `NEXT_PUBLIC_SITE_URL` | Yes | Public URL, e.g. `https://yourdomain.com` (SEO tags, sitemap). |
 | `NEXT_PUBLIC_CONTACT_EMAIL` / `_PHONE` / `_WHATSAPP` | No | Shown in the website's "Request a demo" section. |
 | `NEXT_PUBLIC_DMS_LOGIN_URL` | No | Only if the DMS moves to its own domain. Default `/login`. |
+| `SMS_PROVIDER` | Later | SMS gateway for OTP password reset. While empty, users are told to contact Super Admin. |
 | `MAIL_*` | Later | SMTP for claim follow-up emails. |
 
 `NEXT_PUBLIC_*` values are visible in the page. Never put passwords or keys in them.
@@ -67,22 +60,48 @@ See `.env.example`. Never commit `.env.local` or any key file.
    ```
 3. **Download a key:** go to **Project settings → Service accounts → Generate new private key** and save the JSON file. Never commit it, and never share it in chat or email.
 4. **Save the key and check the connection:** run `npm run firebase:env -- "<path to the .json>"`. This copies the key into `.env.local` and checks that Firestore can be reached.
-5. **Switch to Firebase:** set `DATA_STORE=firebase` and restart. Log in as Super Admin with the `SUPERADMIN_*` values, then create the dealers and branches with their department passwords.
+5. **Restart** the dev server. Create the dealers and branches from the admin app, then log in here with their IDs.
 
 On Vercel, add `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY` (the value written to `.env.local`) under Environment Variables.
 
 The Firebase **web** config (`apiKey`, `appId` and so on) is not needed. Browsers never talk to Firebase directly.
 
 
+## How data is stored in Firestore
+
+Both apps use the **same Firebase project**. All reads and writes go through the server (Firebase Admin SDK). Nothing is pre-loaded: Super Admin creates the dealers and branches, and the dealers and branches create their own records.
+
+```
+superAdmins/superadmin                       Super Admin profile (login ID, mobile, active)
+credentials/{LOGIN_ID}                       one per login ID: role, account, bcrypt hashes
+                                               SUPER_ADMIN -> passwordHash
+                                               DEALER / BRANCH -> passwords.sales / service / admin
+loginGuards/{ROLE:LOGIN_ID}                  failed-login counter and lockout
+passwordResets/{id}                          OTP resets (used once SMS is connected)
+auditLogs/{id}                               Super Admin activity
+dealers/{dealerId}                           dealer profile (code, name, mobile, active)
+  customerTypes|emailSettings|auditLogs|...  dealer-level records          id: {dealerId}_{key}
+  branches/{branchId}                        branch profile                  id: {dealerId}_{key}
+    vehicles/{id}                            branch records                  id: {branchId}_{key}
+    claims, otherClaims, accidentClaims, tat, serviceVehicles, serviceEntries,
+    serviceCalls, creditBills, motorChassis, supportTickets, emailLogs, auditLogs, ...
+```
+
+- **Login IDs are unique across all roles.** Creating a dealer or branch writes its profile and its `credentials` document in one transaction; deleting it removes both.
+- **Record ids carry their parents** (`{dealerId}_{branchKey}_{recordKey}`), so any record can be opened directly by id. A branch's list reads only that branch's folder; a dealer's list reads the dealer and its branches; Super Admin reads everything.
+- **The dealer and branch of a record never change** after it is created.
+- `src/server/store/paths.ts` defines the layout; `src/server/store/firestore.ts` implements it.
+
+
 ## Logins and roles
 
 | Login type | Login ID | Department | Sees |
 | --- | --- | --- | --- |
-| **Super Admin** | `SUPERADMIN_ID` (default `SUPERADMIN`) | — | Every dealer and branch, plus admin setup |
+| **Super Admin** | admin app only | — | Every dealer and branch, plus admin setup |
 | **Dealer** | Dealer code (e.g. `DEMO01`) | Sales / Service / Admin | All branches of that dealer |
 | **Branch** | Branch code (e.g. `DEMO01-HQ`) | Sales / Service / Admin | Only that branch |
 
-This is the same login flow as the client's original app. Super Admin creates each dealer and branch and sets a separate password for each department. The department chosen at login decides the modules:
+This is the same login flow as the client's original app. Super Admin (in the admin app) creates each dealer and branch and sets a separate password for each department. The department chosen at login decides the modules:
 
 | Module | Sales | Service | Admin | Super Admin |
 | --- | :-: | :-: | :-: | :-: |
@@ -147,7 +166,6 @@ src/
       login, forgot-password    public auth pages
       (app)/                    logged-in area (sidebar shell)
         dashboard, alerts, account, reports, support
-        admin/                    Super Admin: dealers, branches, customer types, audit log
         vehicles/                 PDI stock, RTO (marks SOLD + creates Service Tracker), transfer, insurance
         claims/[type]/            warranty | fsc  (HOS- / FSC- running numbers per branch)
         other-claims, accident-claims, tat, service-tracker, credit-bills, motor-chassis
@@ -161,7 +179,7 @@ src/
   lib/                          types, permissions, business rules, form + table definitions (shared client/server)
   server/
     auth/                       session, password, login/OTP actions, data-access layer
-    store/                      DataStore interface, Firestore store, local JSON store, demo seed
+    store/                      DataStore interface, Firestore store, folder layout (paths.ts)
     modules/                    per-module form sections, columns, list queries and server actions
 ```
 
@@ -169,10 +187,10 @@ src/
 ## Deploy on Vercel
 
 1. In Vercel, **Add New → Project** and import this repository (framework preset **Next.js**, default build settings).
-2. Add the environment variables above with `DATA_STORE=firebase`, then **Deploy**.
+2. Add the environment variables above, then **Deploy**.
    `vercel.json` runs the server in Mumbai (`bom1`), next to Firestore (`asia-south1`).
 3. Under **Settings → Domains**, add the main domain (and `www`), then set the DNS records Vercel shows.
-4. Log in as Super Admin and create the dealers and branches.
+4. Create the dealers and branches in the admin app; they then log in here.
 
 The project and domain should be owned by the project owner's Vercel account.
 
@@ -180,6 +198,6 @@ The project and domain should be owned by the project owner's Vercel account.
 
 - [ ] Data migration from the existing system
 - [ ] SMTP sending for claim follow-up emails (they are saved as *Queued* for now)
-- [ ] SMS gateway for password-reset OTPs (the local demo shows the OTP on screen)
+- [ ] SMS gateway for password-reset OTPs (until then, Super Admin resets passwords)
 - [ ] Screenshot paste in Support tickets (as in the client app)
 - [ ] End existing sessions when a password is changed or reset
