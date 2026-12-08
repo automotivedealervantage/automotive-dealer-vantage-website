@@ -36,7 +36,7 @@ export async function uploadAction(key: string, _prev: UploadState, formData: Fo
     const user = assertCanUpload(await getSessionUser(), spec);
     if (!(file instanceof File) || !file.size) return { error: "Select the Excel (.xlsx) file to upload." };
     if (!/\.xlsx$/i.test(file.name)) return { error: "Only .xlsx Excel files are supported. Download the template and use it.", fileName };
-    if (file.size > MAX_UPLOAD_BYTES) return { error: "The file can be at most 5 MB.", fileName };
+    if (file.size > MAX_UPLOAD_BYTES) return { error: "The file can be at most 4 MB.", fileName };
 
     const ctx = await uploadScope(user, spec, formData);
     const rows = await readUploadSheet(await file.arrayBuffer(), spec);
