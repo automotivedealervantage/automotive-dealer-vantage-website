@@ -8,7 +8,8 @@ import { SESSION_AUDIENCE, SESSION_COOKIE } from "@/lib/app";
  * dealer/branch scope) run again in every page, action and export.
  */
 
-const PUBLIC_PATHS = ["/login", "/forgot-password", "/auth/signout"];
+// The employee attendance app (/staff) has its own login and session, checked on every page and action.
+const PUBLIC_PATHS = ["/login", "/forgot-password", "/auth/signout", "/staff"];
 // The public website (home page) and crawler files need no login.
 const PUBLIC_EXACT = ["/", "/robots.txt", "/sitemap.xml"];
 

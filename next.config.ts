@@ -33,7 +33,7 @@ const nextConfig: NextConfig = {
   // Dev only: also allow http://127.0.0.1:3000.
   allowedDevOrigins: ["127.0.0.1"],
   reactStrictMode: true,
-  serverExternalPackages: ["exceljs", "bcryptjs"],
+  serverExternalPackages: ["exceljs", "bcryptjs", "pdf-lib"],
   images: {
     formats: ["image/avif", "image/webp"],
   },
@@ -45,7 +45,14 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    // A later entry overrides the same header of an earlier one.
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // employee attendance app: location and camera (branch QR) only at the moment of a punch, after the user allows it
+      { source: "/staff/:path*", headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self)" }] },
+      // branch location ("Use my current location") in attendance settings
+      { source: "/attendance/settings/:path*", headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" }] },
+    ];
   },
 };
 

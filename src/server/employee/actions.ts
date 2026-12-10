@@ -1,0 +1,202 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import type { ActionState } from "@/lib/action-state";
+import { checkGps, istTime, minutesBetween, type GpsReading } from "@/lib/attendance";
+import { todayIST } from "@/lib/dates";
+import { normalizeCode } from "@/lib/format";
+import type { EmployeeAttendance, GpsEvidence } from "@/lib/types";
+import { hashPassword, passwordProblem, verifyPassword } from "@/server/auth/password";
+import { attendanceRecordId, branchAttendance, qrValid, writeAttendanceAudit } from "@/server/modules/attendance";
+import { getStore } from "@/server/store";
+import { validRootId } from "@/server/store/paths";
+import { createEmployeeSession, deleteEmployeeSession, getEmployee } from "./session";
+
+const MAX_ATTEMPTS = 4;
+const LOCK_MINUTES = 15;
+const GENERIC = "Invalid Employee ID or password.";
+
+const loginSchema = z.object({
+  employeeId: z.string().trim().min(1, "Enter your Employee ID.").max(40),
+  password: z.string().min(1, "Enter your password.").max(128),
+});
+
+/** Employee ID + password. Same answer for an unknown ID and a wrong password; 4 failures lock the ID for 15 minutes. */
+export async function employeeLoginAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = loginSchema.safeParse({ employeeId: formData.get("employeeId"), password: formData.get("password") });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the login details." };
+  const code = normalizeCode(parsed.data.employeeId);
+  const store = getStore();
+  const guardId = `EMPLOYEE:${code}`;
+  if (!code || !validRootId(guardId)) {
+    await verifyPassword(parsed.data.password, null);
+    return { error: GENERIC };
+  }
+  const guard = await store.get("loginGuards", guardId);
+  if (guard?.lockedUntil && Date.parse(guard.lockedUntil) > Date.now()) return { error: `Too many incorrect attempts. Try again after ${LOCK_MINUTES} minutes or ask your manager to reset your password.` };
+
+  const login = validRootId(code) ? await store.get("employeeLogins", code) : null;
+  const employee = login ? await store.get("employees", login.employeeId) : null;
+  const [dealer, branch] = employee ? await Promise.all([store.get("dealers", employee.dealerId), store.get("branches", employee.branchId)]) : [null, null];
+  const usable = !!(login?.passwordHash && employee?.active && employee.employeeCode === login.id && dealer?.active && branch?.active);
+  const valid = await verifyPassword(parsed.data.password, usable ? login!.passwordHash : null);
+  if (!usable || !valid) {
+    const attempts = (guard?.failedAttempts ?? 0) + 1;
+    const patch = attempts >= MAX_ATTEMPTS ? { failedAttempts: 0, lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000).toISOString() } : { failedAttempts: attempts, lockedUntil: null };
+    if (guard) await store.update("loginGuards", guardId, patch);
+    else await store.create("loginGuards", { id: guardId, ...patch });
+    return { error: attempts >= MAX_ATTEMPTS ? `Too many incorrect attempts. Locked for ${LOCK_MINUTES} minutes.` : GENERIC };
+  }
+  if (guard) await store.update("loginGuards", guardId, { failedAttempts: 0, lockedUntil: null });
+  await store.update("employeeLogins", login!.id, { lastLoginAt: new Date().toISOString() });
+  await createEmployeeSession({ code: login!.id, employeeId: login!.employeeId, v: login!.sessionVersion ?? 0 });
+  redirect(login!.mustChangePassword ? "/staff/change-password" : "/staff");
+}
+
+export async function employeeLogoutAction(): Promise<void> {
+  await deleteEmployeeSession();
+  redirect("/staff/login?out=1");
+}
+
+/** Own password change; ends the employee's sessions on other devices. */
+export async function changeEmployeePasswordAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const ctx = await getEmployee();
+  if (!ctx) return { error: "Your session has expired. Please log in again." };
+  const current = String(formData.get("currentPassword") ?? "");
+  const next = String(formData.get("newPassword") ?? "");
+  const confirm = String(formData.get("confirmPassword") ?? "");
+  if (!(await verifyPassword(current, ctx.login.passwordHash))) return { error: "Current password is not correct.", fieldErrors: { currentPassword: "Not correct." } };
+  const problem = passwordProblem(next);
+  if (problem) return { error: problem, fieldErrors: { newPassword: problem } };
+  if (next !== confirm) return { error: "Passwords do not match.", fieldErrors: { confirmPassword: "Passwords do not match." } };
+  if (next === current) return { error: "Choose a password different from the current one.", fieldErrors: { newPassword: "Same as the current password." } };
+  const v = (ctx.login.sessionVersion ?? 0) + 1;
+  await getStore().update("employeeLogins", ctx.login.id, {
+    passwordHash: await hashPassword(next),
+    mustChangePassword: false,
+    sessionVersion: v,
+    passwordSetAt: new Date().toISOString(),
+    passwordSetBy: `${ctx.login.id} (self)`,
+  });
+  await createEmployeeSession({ code: ctx.login.id, employeeId: ctx.employee.id, v });
+  redirect("/staff?changed=1");
+}
+
+// ---------------------------------------------------------------------------
+// Punch In / Punch Out
+// ---------------------------------------------------------------------------
+
+export interface PunchInput {
+  /** location read at the moment of the punch (null = refused / not available / not asked) */
+  gps: GpsReading | null;
+  /** branch QR code scanned or typed */
+  qr?: string;
+}
+
+function cleanReading(g: unknown): GpsReading | null {
+  if (!g || typeof g !== "object") return null;
+  const r = g as Record<string, unknown>;
+  const lat = Number(r.lat);
+  const lng = Number(r.lng);
+  const acc = Number(r.accuracyM);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || !Number.isFinite(acc) || acc < 0) return null;
+  return { lat, lng, accuracyM: Math.min(acc, 100_000), capturedAt: String(r.capturedAt ?? "").slice(0, 40) };
+}
+
+const NEEDS_REVIEW = (g: GpsEvidence) => g.result !== "Verified" && g.result !== "Not required";
+
+/**
+ * Records a punch. Server time (Asia/Kolkata business date) is the official
+ * time; the phone's clock is never used. A punch is saved only when the
+ * server answers OK: there is no offline queue.
+ */
+export async function punchAction(kind: "in" | "out", input: PunchInput): Promise<ActionState> {
+  const ctx = await getEmployee();
+  if (!ctx) return { error: "Your session has expired. Please log in again." };
+  if (ctx.login.mustChangePassword) return { error: "Change your temporary password first." };
+  if (kind !== "in" && kind !== "out") return { error: "Unknown action." };
+  const { employee, branch } = ctx;
+  const settings = await branchAttendance(branch.id);
+  const now = new Date();
+  const at = now.toISOString();
+  const date = todayIST(now);
+  const gps = checkGps(settings, cleanReading(input?.gps));
+
+  let qrCode: string | null = null;
+  if (settings.qrEnabled) {
+    qrCode = qrValid(branch.id, String(input?.qr ?? ""), now.getTime());
+    if (!qrCode) return { error: "The branch QR code is not valid or has expired. Scan the code on the branch screen again." };
+  }
+  const review = NEEDS_REVIEW(gps);
+  if (review && settings.outsidePolicy === "reject") {
+    const why =
+      gps.result === "Location denied"
+        ? "your location was not available"
+        : gps.result === "Low accuracy"
+          ? `the GPS reading was not accurate enough (about ${gps.accuracyM} m)`
+          : `you are about ${gps.distanceM} m from the branch (allowed ${settings.radiusM} m)`;
+    return { error: `Punch not saved: ${why}. Try again at the branch, or ask your manager to enter your attendance manually.` };
+  }
+  const note = review ? `${kind === "in" ? "Punch in" : "Punch out"}: ${gps.result.toLowerCase()}${gps.distanceM !== null ? ` (${gps.distanceM} m from branch)` : ""}` : "";
+  const actor = `${employee.employeeCode} (employee app)`;
+  const id = attendanceRecordId(branch.id, employee.id, date);
+  const store = getStore();
+
+  const result = await store.transaction(async (tx): Promise<ActionState> => {
+    const rec = await tx.get("attendance", id);
+    if (kind === "in") {
+      if (rec?.punchInAt) return { error: `You already punched in today at ${istTime(rec.punchInAt)}.` };
+      if (rec) return { error: `Today's attendance is already marked by your manager${rec.status ? ` (${rec.status})` : ""}. Ask them if it needs a change.` };
+      const created: EmployeeAttendance = await tx.create("attendance", {
+        id,
+        dealerId: employee.dealerId,
+        branchId: employee.branchId,
+        employeeId: employee.id,
+        employeeCode: employee.employeeCode,
+        employeeName: employee.name,
+        department: employee.department ?? "",
+        date,
+        month: date.slice(0, 7),
+        punchInAt: at,
+        punchOutAt: null,
+        durationMin: null,
+        gpsIn: gps,
+        gpsOut: null,
+        qrIn: settings.qrEnabled ? true : null,
+        qrOut: null,
+        qrInCode: qrCode ?? "",
+        status: null,
+        source: "EMPLOYEE_PWA",
+        approval: review ? "Pending" : "Approved",
+        reviewNote: note,
+        reason: "",
+        enteredBy: actor,
+        enteredAt: at,
+        approvedBy: "",
+        approvedAt: "",
+        rejectReason: "",
+        pendingChange: null,
+      });
+      await writeAttendanceAudit(tx, created, { action: "punch_in", before: null, after: created, actor });
+      return { ok: true, message: `Punched in at ${istTime(at)}. ${review ? "Saved for manager review (location not verified)." : gps.result === "Verified" ? "Location verified." : ""}`.trim() };
+    }
+    if (!rec || !rec.punchInAt || rec.source !== "EMPLOYEE_PWA" || rec.approval === "Rejected") return { error: "No punch in found for today, so punch out is not possible. Ask your manager to correct your attendance." };
+    if (rec.punchOutAt) return { error: `You already punched out today at ${istTime(rec.punchOutAt)}.` };
+    if (qrCode && qrCode === rec.qrInCode) return { error: "This QR code was already used for your punch in. Wait for the code on the branch screen to change and scan again." };
+    const updated = await tx.update("attendance", id, {
+      punchOutAt: at,
+      durationMin: minutesBetween(rec.punchInAt, at),
+      gpsOut: gps,
+      qrOut: settings.qrEnabled ? true : null,
+      status: "Present",
+      approval: rec.approval === "Pending" || review ? "Pending" : "Approved",
+      reviewNote: [rec.reviewNote, note].filter(Boolean).join(" · "),
+    });
+    await writeAttendanceAudit(tx, updated, { action: "punch_out", before: rec, after: updated, actor });
+    return { ok: true, message: `Punched out at ${istTime(at)}. ${updated.approval === "Pending" ? "Today's attendance waits for manager review." : "Attendance saved as Present."}` };
+  });
+  if (result.ok) revalidatePath("/staff", "layout");
+  return result;
+}

@@ -1,0 +1,73 @@
+import "server-only";
+import { attendanceSettingsOf, attendanceState, formatMinutes, isWeeklyOff, istTime, monthDates, sourceLabel, verificationLabel } from "@/lib/attendance";
+import { todayIST } from "@/lib/dates";
+import type { EmployeeAttendance, SalarySlip } from "@/lib/types";
+import { getStore } from "@/server/store";
+import type { EmployeeContext } from "./session";
+
+/**
+ * Employee app reads. Every query is fixed to the logged-in employee's own
+ * branch + employee id; nothing comes from the request.
+ */
+
+export async function ownAttendance(ctx: EmployeeContext, month: string): Promise<EmployeeAttendance[]> {
+  return getStore().list("attendance", { branchId: ctx.employee.branchId, employeeId: ctx.employee.id, month });
+}
+
+export interface DayLine {
+  date: string;
+  state: string;
+  tone: string;
+  punchIn: string;
+  punchOut: string;
+  duration: string;
+  source: string;
+  verification: string;
+  note: string;
+}
+
+export function toneOf(state: string): string {
+  if (state.startsWith("Present")) return state.includes("pending") ? "orange" : "green";
+  if (state.startsWith("Absent") || state === "Rejected" || state === "Missing punch out") return "red";
+  if (state.startsWith("Half")) return "orange";
+  if (state.startsWith("Leave")) return "purple";
+  if (state.startsWith("Weekly")) return "blue";
+  if (state === "Punched in") return "blue";
+  return "";
+}
+
+/** One line per date of the month up to today (latest first). */
+export async function ownMonth(ctx: EmployeeContext, month: string): Promise<{ lines: DayLine[]; counts: Record<string, number> }> {
+  const today = todayIST();
+  const records = new Map((await ownAttendance(ctx, month)).map((r) => [r.date, r]));
+  const rules = attendanceSettingsOf(ctx.branch).weeklyOff;
+  const counts: Record<string, number> = { Present: 0, Absent: 0, "Half Day": 0, Leave: 0, "Weekly Off": 0, Pending: 0 };
+  const lines: DayLine[] = [];
+  for (const date of monthDates(month)) {
+    if (date > today) break;
+    const r = records.get(date);
+    let state = attendanceState(r, { today, date });
+    if (!r && isWeeklyOff(rules, date)) state = "Weekly Off";
+    if (r?.approval === "Pending" || r?.pendingChange) counts.Pending++;
+    if (r?.status && r.approval === "Approved") counts[r.status]++;
+    else if (!r && state === "Weekly Off") counts["Weekly Off"]++;
+    lines.push({
+      date,
+      state,
+      tone: toneOf(state),
+      punchIn: r?.punchInAt ? istTime(r.punchInAt) : "—",
+      punchOut: r?.punchOutAt ? istTime(r.punchOutAt) : "—",
+      duration: r?.durationMin != null ? formatMinutes(r.durationMin) : "—",
+      source: r ? sourceLabel(r) : "",
+      verification: r ? verificationLabel(r) : "",
+      note: r?.approval === "Rejected" ? `Rejected: ${r.rejectReason}` : r?.pendingChange ? "Correction waiting for approval" : r?.approval === "Pending" ? r.reviewNote || "Waiting for manager approval" : "",
+    });
+  }
+  return { lines: lines.reverse(), counts };
+}
+
+/** Own final salary slips, newest first. */
+export async function ownSlips(ctx: EmployeeContext): Promise<SalarySlip[]> {
+  const slips = await getStore().list("salarySlips", { branchId: ctx.employee.branchId, employeeId: ctx.employee.id });
+  return slips.filter((s) => s.status === "Final").sort((a, b) => b.month.localeCompare(a.month));
+}
