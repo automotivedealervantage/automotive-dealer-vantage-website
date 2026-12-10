@@ -14,7 +14,10 @@ export default async function StaffSalaryPage() {
   return (
     <StaffShell ctx={ctx} active="salary">
       <section className="st-card">
-        <h2>My Salary Slips</h2>
+        <h2>My Salary</h2>
+        <p className="st-muted" style={{ marginTop: 0 }}>
+          Monthly salary {ctx.employee.salary != null ? money(ctx.employee.salary) : "not set"} · per day salary = monthly salary ÷ actual working days (weekly offs are paid and not counted); a full-day absence or leave deducts one day, a half day half a day.
+        </p>
         {slips.length === 0 ? (
           <p className="st-muted">No salary slip yet. A slip appears here after the month&apos;s payroll is finalised.</p>
         ) : (
@@ -25,6 +28,7 @@ export default async function StaffSalaryPage() {
                   {monthName(s.month)}
                 </Link>
                 <b>Net {money(s.netSalary)}</b>
+                <small className="st-muted">{s.paymentStatus === "Paid" ? `Paid on ${s.paidOn}` : "Payment pending"}</small>
               </div>
             ))}
           </div>

@@ -71,3 +71,39 @@ export async function ownSlips(ctx: EmployeeContext): Promise<SalarySlip[]> {
   const slips = await getStore().list("salarySlips", { branchId: ctx.employee.branchId, employeeId: ctx.employee.id });
   return slips.filter((s) => s.status === "Final").sort((a, b) => b.month.localeCompare(a.month));
 }
+
+export interface LeaveLine {
+  date: string;
+  status: string;
+  approval: string;
+  reason: string;
+}
+
+/**
+ * Own leave details of a calendar year: full-day leave, half days and absences
+ * (approved, waiting for approval or rejected), newest first.
+ */
+export async function ownLeave(ctx: EmployeeContext, year: string): Promise<{ lines: LeaveLine[]; totals: { leave: number; halfDay: number; absent: number; pending: number } }> {
+  const all = await getStore().list("attendance", { branchId: ctx.employee.branchId, employeeId: ctx.employee.id });
+  const lines = all
+    .filter((r) => r.date.startsWith(`${year}-`))
+    .map((r) => ({ r, status: r.pendingChange?.status ?? r.status }))
+    .filter(({ status }) => status === "Leave" || status === "Half Day" || status === "Absent")
+    .sort((a, b) => b.r.date.localeCompare(a.r.date))
+    .map(({ r, status }) => ({
+      date: r.date,
+      status: status!,
+      approval: r.pendingChange ? "Waiting for approval" : r.approval === "Pending" ? "Waiting for approval" : r.approval,
+      reason: r.approval === "Rejected" ? r.rejectReason : r.pendingChange?.reason || r.reason,
+    }));
+  const approved = lines.filter((l) => l.approval === "Approved");
+  return {
+    lines,
+    totals: {
+      leave: approved.filter((l) => l.status === "Leave").length,
+      halfDay: approved.filter((l) => l.status === "Half Day").length,
+      absent: approved.filter((l) => l.status === "Absent").length,
+      pending: lines.filter((l) => l.approval === "Waiting for approval").length,
+    },
+  };
+}

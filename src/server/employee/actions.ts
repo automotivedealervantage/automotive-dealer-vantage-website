@@ -12,21 +12,39 @@ import { hashPassword, passwordProblem, verifyPassword } from "@/server/auth/pas
 import { attendanceRecordId, branchAttendance, qrValid, writeAttendanceAudit } from "@/server/modules/attendance";
 import { getStore } from "@/server/store";
 import { validRootId } from "@/server/store/paths";
+import { findAccount } from "@/server/auth/accounts";
+import { loginBranch } from "@/server/auth/manager";
 import { createEmployeeSession, deleteEmployeeSession, getEmployee } from "./session";
 
 const MAX_ATTEMPTS = 4;
 const LOCK_MINUTES = 15;
-const GENERIC = "Invalid Employee ID or password.";
+const GENERIC = "Invalid Employee Code / Employee ID, branch or password.";
 
 const loginSchema = z.object({
-  employeeId: z.string().trim().min(1, "Enter your Employee ID.").max(40),
+  loginType: z.enum(["DEALER", "BRANCH"], { message: "Select Dealer or Branch." }),
+  /** the dealer ID (or branch ID) entered on the login page */
+  username: z.string().trim().min(1, "Enter the Dealer ID.").max(40),
+  branchId: z.string().trim().max(80).optional(),
+  employeeId: z.string().trim().min(1, "Enter your Employee Code / Employee ID.").max(40),
   password: z.string().min(1, "Enter your password.").max(128),
 });
 
-/** Employee ID + password. Same answer for an unknown ID and a wrong password; 4 failures lock the ID for 15 minutes. */
+/**
+ * EMPLOYEE MANAGEMENT (employee self-service) sign-in from the main login page:
+ * Dealer ID (or Branch ID) + branch + Employee Code + the employee's own password.
+ * The employee must belong to that dealer and branch. Same answer for every
+ * kind of mismatch; 4 failures lock the Employee ID for 15 minutes.
+ */
 export async function employeeLoginAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const parsed = loginSchema.safeParse({ employeeId: formData.get("employeeId"), password: formData.get("password") });
+  const parsed = loginSchema.safeParse({
+    loginType: formData.get("loginType"),
+    username: formData.get("username"),
+    branchId: formData.get("branchId") || undefined,
+    employeeId: formData.get("employeeId"),
+    password: formData.get("password"),
+  });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the login details." };
+  if (parsed.data.loginType === "DEALER" && !parsed.data.branchId) return { error: "Select the branch." };
   const code = normalizeCode(parsed.data.employeeId);
   const store = getStore();
   const guardId = `EMPLOYEE:${code}`;
@@ -37,10 +55,14 @@ export async function employeeLoginAction(_prev: ActionState, formData: FormData
   const guard = await store.get("loginGuards", guardId);
   if (guard?.lockedUntil && Date.parse(guard.lockedUntil) > Date.now()) return { error: `Too many incorrect attempts. Try again after ${LOCK_MINUTES} minutes or ask your manager to reset your password.` };
 
+  const account = await findAccount(parsed.data.loginType, parsed.data.username).catch(() => null);
+  const contextBranch = account ? await loginBranch(account, parsed.data.branchId ?? "") : null;
   const login = validRootId(code) ? await store.get("employeeLogins", code) : null;
   const employee = login ? await store.get("employees", login.employeeId) : null;
   const [dealer, branch] = employee ? await Promise.all([store.get("dealers", employee.dealerId), store.get("branches", employee.branchId)]) : [null, null];
-  const usable = !!(login?.passwordHash && employee?.active && employee.employeeCode === login.id && dealer?.active && branch?.active);
+  // the employee must be of the dealer and branch chosen on the login page
+  const inContext = !!(account && account.kind !== "SUPER_ADMIN" && contextBranch && employee && employee.dealerId === account.dealer.id && employee.branchId === contextBranch.id);
+  const usable = !!(inContext && login?.passwordHash && employee?.active && employee.employeeCode === login.id && dealer?.active && branch?.active);
   const valid = await verifyPassword(parsed.data.password, usable ? login!.passwordHash : null);
   if (!usable || !valid) {
     const attempts = (guard?.failedAttempts ?? 0) + 1;
@@ -57,7 +79,7 @@ export async function employeeLoginAction(_prev: ActionState, formData: FormData
 
 export async function employeeLogoutAction(): Promise<void> {
   await deleteEmployeeSession();
-  redirect("/staff/login?out=1");
+  redirect("/login?loggedOut=1&role=EMPLOYEE");
 }
 
 /** Own password change; ends the employee's sessions on other devices. */

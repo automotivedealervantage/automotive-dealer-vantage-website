@@ -5,31 +5,6 @@ import { initialActionState, type ActionState } from "@/lib/action-state";
 
 type Action = (prev: ActionState, formData: FormData) => Promise<ActionState>;
 
-/** Employee ID + password. */
-export function StaffLoginForm({ action }: { action: Action }) {
-  const [state, formAction, pending] = useActionState(action, initialActionState);
-  return (
-    <form action={formAction}>
-      <div className="st-field">
-        <label htmlFor="sl-id">Employee ID</label>
-        <input id="sl-id" name="employeeId" autoComplete="username" autoCapitalize="characters" spellCheck={false} required maxLength={40} placeholder="e.g. DHAR01" />
-      </div>
-      <div className="st-field">
-        <label htmlFor="sl-pw">Password</label>
-        <input id="sl-pw" name="password" type="password" autoComplete="current-password" required maxLength={128} />
-      </div>
-      {state.error && (
-        <div className="st-msg err" role="alert" style={{ marginBottom: 12 }}>
-          {state.error}
-        </div>
-      )}
-      <button type="submit" className="st-btn block" disabled={pending}>
-        {pending ? "Logging in…" : "Log in"}
-      </button>
-    </form>
-  );
-}
-
 /** Own password change (current + new + confirm). */
 export function StaffPasswordForm({ action, temporary }: { action: Action; temporary: boolean }) {
   const [state, formAction, pending] = useActionState(action, initialActionState);

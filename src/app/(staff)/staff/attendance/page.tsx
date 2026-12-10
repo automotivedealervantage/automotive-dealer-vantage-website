@@ -3,7 +3,7 @@ import { MonthSelect } from "@/components/staff/MonthSelect";
 import { StaffShell } from "@/components/staff/StaffShell";
 import { isMonth, monthName, prevMonth } from "@/lib/attendance";
 import { formatDate, todayIST } from "@/lib/dates";
-import { ownMonth } from "@/server/employee/data";
+import { ownLeave, ownMonth } from "@/server/employee/data";
 import { requireEmployee } from "@/server/employee/session";
 
 export const metadata: Metadata = { title: "My Attendance" };
@@ -17,6 +17,8 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
   const want = typeof sp.month === "string" ? sp.month : "";
   const month = isMonth(want) && months.includes(want) ? want : current;
   const { lines, counts } = await ownMonth(ctx, month);
+  const year = month.slice(0, 4);
+  const leave = await ownLeave(ctx, year);
   return (
     <StaffShell ctx={ctx} active="attendance">
       <section className="st-card">
@@ -75,6 +77,51 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
                     <span className={`st-pill t-${l.tone || "gray"}`}>{l.state}</span>
                     {l.source && <small>{l.source}</small>}
                     {l.note && <small>{l.note}</small>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+      <section className="st-card" id="leave">
+        <h2>
+          Leave details<small>{year}</small>
+        </h2>
+        <div className="st-tiles">
+          <div className="st-tile t-blue">
+            <b>{leave.totals.leave}</b>
+            <span>Leave days</span>
+          </div>
+          <div className="st-tile t-orange">
+            <b>{leave.totals.halfDay}</b>
+            <span>Half days</span>
+          </div>
+          <div className="st-tile t-red">
+            <b>{leave.totals.absent}</b>
+            <span>Absent</span>
+          </div>
+        </div>
+        {leave.totals.pending > 0 && <p className="st-muted">Waiting for approval: {leave.totals.pending}</p>}
+        {leave.lines.length === 0 ? (
+          <p className="st-muted">No leave, half day or absence in {year}.</p>
+        ) : (
+          <table className="st-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {leave.lines.slice(0, 60).map((l) => (
+                <tr key={l.date}>
+                  <td>{formatDate(l.date)}</td>
+                  <td>{l.status}</td>
+                  <td>
+                    {l.approval}
+                    {l.reason && <small>{l.reason}</small>}
                   </td>
                 </tr>
               ))}

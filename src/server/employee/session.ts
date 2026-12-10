@@ -73,7 +73,7 @@ export const getEmployee = cache(async (): Promise<EmployeeContext | null> => {
 /** Employee pages: logged in, else to the employee login. A temporary password must be changed first. */
 export async function requireEmployee(opts: { allowTemporary?: boolean } = {}): Promise<EmployeeContext> {
   const ctx = await getEmployee();
-  if (!ctx) redirect("/staff/login");
+  if (!ctx) redirect("/login?role=EMPLOYEE");
   if (ctx.login.mustChangePassword && !opts.allowTemporary) redirect("/staff/change-password");
   return ctx;
 }
