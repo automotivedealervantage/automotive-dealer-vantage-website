@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/AppLink";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import type { EmployeeContext } from "@/server/employee/session";

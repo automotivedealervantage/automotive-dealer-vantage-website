@@ -1,6 +1,6 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionState } from "@/lib/action-state";
@@ -11,6 +11,7 @@ import type { EmployeeAttendance, GpsEvidence } from "@/lib/types";
 import { hashPassword, passwordProblem, verifyPassword } from "@/server/auth/password";
 import { attendanceRecordId, branchAttendance, qrValid, writeAttendanceAudit } from "@/server/modules/attendance";
 import { getStore } from "@/server/store";
+import { isQuotaError, QUOTA_MESSAGE } from "@/server/store/quota";
 import { validRootId } from "@/server/store/paths";
 import { findAccount } from "@/server/auth/accounts";
 import { loginBranch } from "@/server/auth/manager";
@@ -35,7 +36,18 @@ const loginSchema = z.object({
  * The employee must belong to that dealer and branch. Same answer for every
  * kind of mismatch; 4 failures lock the Employee ID for 15 minutes.
  */
-export async function employeeLoginAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+export async function employeeLoginAction(prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    return await employeeLogin(prev, formData);
+  } catch (e) {
+    unstable_rethrow(e);
+    if (!isQuotaError(e)) throw e;
+    console.error(e);
+    return { error: QUOTA_MESSAGE };
+  }
+}
+
+async function employeeLogin(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = loginSchema.safeParse({
     loginType: formData.get("loginType"),
     username: formData.get("username"),

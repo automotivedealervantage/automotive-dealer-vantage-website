@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/AppLink";
 import { StaffShell } from "@/components/staff/StaffShell";
 import { formatDate, formatTimestamp } from "@/lib/dates";
 import { employeeLogoutAction } from "@/server/employee/actions";
