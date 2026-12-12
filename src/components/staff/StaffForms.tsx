@@ -27,7 +27,7 @@ export function StaffPasswordForm({ action, temporary }: { action: Action; tempo
           {state.error}
         </div>
       )}
-      <button type="submit" className="st-btn block" disabled={pending}>
+      <button data-busy={pending || undefined} type="submit" className="st-btn block" disabled={pending}>
         {pending ? "Saving…" : "Change password"}
       </button>
     </form>

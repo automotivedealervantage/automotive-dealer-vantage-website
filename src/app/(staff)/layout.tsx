@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans } from "next/font/google";
+import { GlobalLoader } from "@/components/loader/GlobalLoader";
 import { ServiceWorker } from "@/components/staff/ServiceWorker";
 import "./staff.css";
 
@@ -28,6 +29,7 @@ export default function StaffLayout({ children }: Readonly<{ children: React.Rea
   return (
     <html lang="en-IN" className={plexSans.variable}>
       <body>
+        <GlobalLoader />
         {children}
         <ServiceWorker />
       </body>

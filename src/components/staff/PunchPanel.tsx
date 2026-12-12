@@ -165,10 +165,10 @@ export function PunchPanel({ punch, canIn, canOut, needGps, needQr }: { punch: P
   return (
     <>
       <div className="st-punch">
-        <button type="button" className="st-btn green" disabled={!canIn || working || !online} onClick={() => go("in")}>
+        <button data-busy={busy === "in" || undefined} type="button" className="st-btn green" disabled={!canIn || working || !online} onClick={() => go("in")}>
           <Icon name="logout" size={20} style={{ transform: "scaleX(-1)" }} /> {busy === "in" ? "Punching…" : "PUNCH IN"}
         </button>
-        <button type="button" className="st-btn red" disabled={!canOut || working || !online} onClick={() => go("out")}>
+        <button data-busy={busy === "out" || undefined} type="button" className="st-btn red" disabled={!canOut || working || !online} onClick={() => go("out")}>
           <Icon name="logout" size={20} /> {busy === "out" ? "Punching…" : "PUNCH OUT"}
         </button>
       </div>

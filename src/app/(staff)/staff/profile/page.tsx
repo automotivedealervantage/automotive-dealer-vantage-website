@@ -42,7 +42,7 @@ export default async function StaffProfilePage() {
         <Link href="/staff/change-password" className="st-btn ghost block">
           Change password
         </Link>
-        <form action={employeeLogoutAction}>
+        <form action={employeeLogoutAction} data-loader="submit">
           <button type="submit" className="st-btn red block">
             Log out
           </button>
