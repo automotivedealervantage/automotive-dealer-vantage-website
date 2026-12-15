@@ -7,7 +7,7 @@ export function MonthSelect({ months, value, path }: { months: { value: string; 
   const router = useRouter();
   return (
     <div className="st-month">
-      <label htmlFor="st-month" className="st-muted">
+      <label htmlFor="st-month" className="st-sr">
         Month
       </label>
       <select id="st-month" value={value} onChange={(e) => router.push(`${path}?month=${e.target.value}`)}>

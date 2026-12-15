@@ -8,16 +8,20 @@ import { Icon } from "@/components/Icon";
 
 type Punch = (kind: "in" | "out", input: { gps: GpsReading | null; qr?: string }) => Promise<ActionState>;
 
-/** Reads the location once, now (no tracking). null when refused / unavailable. */
-function readLocation(): Promise<GpsReading | null> {
-  return new Promise((resolve) => {
-    if (!("geolocation" in navigator)) return resolve(null);
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracyM: p.coords.accuracy, capturedAt: new Date(p.timestamp).toISOString() }),
-      () => resolve(null),
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+type Problem = "denied" | "unavailable";
+
+/** Reads the location once, now (no tracking): GPS first, then the quicker network location if GPS finds nothing. */
+function readLocation(): Promise<GpsReading | Problem> {
+  const read = (options: PositionOptions) =>
+    new Promise<GpsReading | Problem>((resolve) =>
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracyM: p.coords.accuracy, capturedAt: new Date(p.timestamp).toISOString() }),
+        (e) => resolve(e.code === e.PERMISSION_DENIED ? "denied" : "unavailable"),
+        options,
+      ),
     );
-  });
+  if (!("geolocation" in navigator)) return Promise.resolve("unavailable");
+  return read({ enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }).then((r) => (r === "unavailable" ? read({ enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }) : r));
 }
 
 interface Detector {
@@ -115,12 +119,15 @@ function QrScanner({ onCode, onCancel }: { onCode: (code: string) => void; onCan
   );
 }
 
-export function PunchPanel({ punch, canIn, canOut, needGps, needQr }: { punch: Punch; canIn: boolean; canOut: boolean; needGps: boolean; needQr: boolean }) {
+export function PunchPanel({ punch, canIn, canOut, mustLocate, needQr, worked }: { punch: Punch; canIn: boolean; canOut: boolean; /** the branch refuses a punch without location */ mustLocate: boolean; needQr: boolean; worked: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<"" | "in" | "out">("");
+  const [locating, setLocating] = useState(false);
   const [msg, setMsg] = useState<ActionState>({});
   const [scan, setScan] = useState<{ kind: "in" | "out"; gps: GpsReading | null } | null>(null);
+  const [confirmOut, setConfirmOut] = useState(false);
+  const [noPlace, setNoPlace] = useState<{ kind: "in" | "out"; why: Problem } | null>(null);
   const [online, setOnline] = useState(true);
   useEffect(() => {
     const set = () => setOnline(navigator.onLine);
@@ -149,31 +156,42 @@ export function PunchPanel({ punch, canIn, canOut, needGps, needQr }: { punch: P
     });
   }
 
+  function next(kind: "in" | "out", gps: GpsReading | null) {
+    if (needQr) setScan({ kind, gps });
+    else send(kind, gps);
+  }
+
   async function go(kind: "in" | "out") {
     setMsg({});
+    setNoPlace(null);
+    setConfirmOut(false);
     if (!navigator.onLine) return setMsg({ error: "You are offline. A punch needs the internet; nothing was saved." });
     setBusy(kind);
-    const gps = needGps ? await readLocation() : null;
-    if (needQr) {
-      setScan({ kind, gps });
+    setLocating(true);
+    const gps = await readLocation();
+    setLocating(false);
+    if (typeof gps === "string") {
+      setBusy("");
+      setNoPlace({ kind, why: gps });
       return;
     }
-    send(kind, gps);
+    next(kind, gps);
   }
 
   const working = pending || busy !== "";
+  const label = (kind: "in" | "out", idle: string) => (busy !== kind ? idle : locating ? "Locating…" : "Saving…");
   return (
     <>
       <div className="st-punch">
         <button data-busy={busy === "in" || undefined} type="button" className="st-btn green" disabled={!canIn || working || !online} onClick={() => go("in")}>
-          <Icon name="logout" size={20} style={{ transform: "scaleX(-1)" }} /> {busy === "in" ? "Punching…" : "PUNCH IN"}
+          <Icon name="logout" size={20} style={{ transform: "scaleX(-1)" }} /> {label("in", "PUNCH IN")}
         </button>
-        <button data-busy={busy === "out" || undefined} type="button" className="st-btn red" disabled={!canOut || working || !online} onClick={() => go("out")}>
-          <Icon name="logout" size={20} /> {busy === "out" ? "Punching…" : "PUNCH OUT"}
+        <button data-busy={busy === "out" || undefined} type="button" className="st-btn red" disabled={!canOut || working || !online} onClick={() => setConfirmOut(true)}>
+          <Icon name="logout" size={20} /> {label("out", "PUNCH OUT")}
         </button>
       </div>
       {!online && <div className="st-msg err">You are offline. Punch In / Out needs the internet.</div>}
-      {busy && !pending && needGps && !scan && <div className="st-msg info">Reading your location… allow location access if your phone asks.</div>}
+      {locating && <div className="st-msg info">Reading your location. Select Allow if your phone asks.</div>}
       {msg.error && (
         <div className="st-msg err" role="alert">
           {msg.error}
@@ -182,6 +200,57 @@ export function PunchPanel({ punch, canIn, canOut, needGps, needQr }: { punch: P
       {msg.ok && msg.message && (
         <div className="st-msg ok" role="status">
           {msg.message}
+        </div>
+      )}
+      {confirmOut && (
+        <div className="st-scan" role="dialog" aria-modal="true" aria-labelledby="out-title">
+          <div className="st-card">
+            <h2 id="out-title">Punch out now?</h2>
+            <p>You have worked {worked} today. You can punch out only once a day.</p>
+            <div className="st-two">
+              <button type="button" className="st-btn ghost" onClick={() => setConfirmOut(false)}>
+                Not yet
+              </button>
+              <button type="button" className="st-btn red" onClick={() => go("out")}>
+                Punch out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {noPlace && (
+        <div className="st-scan" role="dialog" aria-modal="true" aria-labelledby="loc-title">
+          <div className="st-card">
+            <h2 id="loc-title">{noPlace.why === "denied" ? "Location is blocked" : "Location not found"}</h2>
+            <p>
+              {noPlace.why === "denied"
+                ? "Allow location for this app: open your browser's site settings (the icon beside the address), set Location to Allow, then try again."
+                : "Turn on Location (GPS) on your phone, move near a window or outside, then try again."}
+            </p>
+            <p className="st-muted">{mustLocate ? "Your branch does not accept a punch without location. If it still fails, ask your manager for a manual entry." : "You can punch without it, but your manager will see that the location was not shared."}</p>
+            <div style={{ display: "grid", gap: 10 }}>
+              <button type="button" className="st-btn" onClick={() => go(noPlace.kind)}>
+                Try again
+              </button>
+              {!mustLocate && (
+                <button
+                  type="button"
+                  className="st-btn ghost"
+                  onClick={() => {
+                    const { kind } = noPlace;
+                    setNoPlace(null);
+                    setBusy(kind);
+                    next(kind, null);
+                  }}
+                >
+                  Punch {noPlace.kind} without location
+                </button>
+              )}
+              <button type="button" className="st-link" onClick={() => setNoPlace(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
         </div>
       )}
       {scan && (

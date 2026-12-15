@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
+import { Icon } from "@/components/Icon";
 import { InstallApp } from "@/components/staff/InstallApp";
 import { LiveClock } from "@/components/staff/LiveClock";
 import { PunchPanel } from "@/components/staff/PunchPanel";
 import { StaffShell } from "@/components/staff/StaffShell";
-import { attendanceSettingsOf, attendanceState, formatMinutes, isWeeklyOff, istTime, minutesBetween, sourceLabel } from "@/lib/attendance";
-import { formatDate, todayIST } from "@/lib/dates";
+import { attendanceSettingsOf, attendanceState, formatMinutes, isWeeklyOff, istTime, minutesBetween, prevMonth, sourceLabel, timingFlags } from "@/lib/attendance";
+import { addDays, formatDate, todayIST } from "@/lib/dates";
+import { StaffWeek } from "@/components/staff/StaffWeek";
 import { punchAction } from "@/server/employee/actions";
-import { toneOf } from "@/server/employee/data";
+import { ownMonth, punchPlace, toneOf } from "@/server/employee/data";
 import { requireEmployee } from "@/server/employee/session";
 import { attendanceRecordId } from "@/server/modules/attendance";
 import { getStore } from "@/server/store";
@@ -17,6 +19,9 @@ export default async function StaffHomePage({ searchParams }: { searchParams: Pr
   const ctx = await requireEmployee();
   const sp = await searchParams;
   const today = todayIST();
+  const weekStart = addDays(today, -6);
+  const [thisMonth, lastMonth] = await Promise.all([ownMonth(ctx, today.slice(0, 7)), weekStart.slice(0, 7) < today.slice(0, 7) ? ownMonth(ctx, prevMonth(today.slice(0, 7))) : null]);
+  const week = [...thisMonth.lines, ...(lastMonth?.lines ?? [])].filter((l) => l.date >= weekStart).reverse();
   const rec = await getStore().get("attendance", attendanceRecordId(ctx.branch.id, ctx.employee.id, today));
   const settings = attendanceSettingsOf(ctx.branch);
   let state = attendanceState(rec, { today, date: today });
@@ -24,6 +29,11 @@ export default async function StaffHomePage({ searchParams }: { searchParams: Pr
   const canIn = !rec;
   const canOut = !!(rec?.punchInAt && !rec.punchOutAt && rec.source === "EMPLOYEE_PWA" && rec.approval !== "Rejected");
   const worked = rec?.punchInAt ? (rec.durationMin ?? minutesBetween(rec.punchInAt, new Date().toISOString())) : null;
+  const flags = timingFlags(settings, rec, { date: today, today });
+  const places = [
+    { label: "Punch in location", place: punchPlace(rec?.gpsIn) },
+    { label: "Punch out location", place: punchPlace(rec?.gpsOut) },
+  ].filter((p) => p.place);
   return (
     <StaffShell ctx={ctx} active="home">
       {sp.changed && <div className="st-msg ok">Your password has been changed.</div>}
@@ -49,6 +59,27 @@ export default async function StaffHomePage({ searchParams }: { searchParams: Pr
             <b>{worked !== null ? formatMinutes(worked) : "—"}</b>
           </div>
         </div>
+        {places.length > 0 && (
+          <div className="st-list" style={{ marginTop: 10 }}>
+            {places.map(({ label, place }) => (
+              <div key={label}>
+                <span>{label}</span>
+                <b>
+                  {place!.text}
+                  {place!.map && (
+                    <>
+                      {" "}
+                      <a href={place!.map} target="_blank" rel="noopener noreferrer">
+                        Map
+                      </a>
+                    </>
+                  )}
+                </b>
+              </div>
+            ))}
+          </div>
+        )}
+        {flags.length > 0 && <p className="st-flag">{flags.join(", ")}</p>}
         {rec && rec.source === "MANUAL" && (
           <p className="st-muted" style={{ margin: "10px 0 0" }}>
             Marked by your manager ({sourceLabel(rec)}).
@@ -60,17 +91,17 @@ export default async function StaffHomePage({ searchParams }: { searchParams: Pr
           </p>
         )}
         {rec?.approval === "Rejected" && <div className="st-msg err">Today&apos;s attendance was rejected: {rec.rejectReason}. Talk to your manager.</div>}
-        <PunchPanel punch={punchAction} canIn={canIn} canOut={canOut} needGps={settings.geofenceEnabled} needQr={settings.qrEnabled} />
+        <PunchPanel punch={punchAction} canIn={canIn} canOut={canOut} mustLocate={settings.geofenceEnabled && settings.outsidePolicy === "reject"} needQr={settings.qrEnabled} worked={formatMinutes(worked)} />
         <div className="st-checks">
           <div>
-            <span aria-hidden>📍</span>
+            <Icon name="pin" size={18} />
             <span>
               <b>Location</b>
-              {settings.geofenceEnabled ? `Checked at punch time (within ${settings.radiusM} m of the branch)` : "Not checked for this branch"}
+              {settings.geofenceEnabled ? `Saved at each punch; must be within ${settings.radiusM} m of the branch` : "Saved at each punch, never in between"}
             </span>
           </div>
           <div>
-            <span aria-hidden>▦</span>
+            <Icon name="grid" size={18} />
             <span>
               <b>Branch QR</b>
               {settings.qrEnabled ? "Scan the code on the branch screen" : "Not needed for this branch"}
@@ -81,6 +112,7 @@ export default async function StaffHomePage({ searchParams }: { searchParams: Pr
           Server time (IST) is used for every punch. Forgot to punch? Ask your manager for a manual entry.
         </p>
       </section>
+      <StaffWeek days={week} />
       <InstallApp />
     </StaffShell>
   );

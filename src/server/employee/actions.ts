@@ -4,10 +4,10 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionState } from "@/lib/action-state";
-import { checkGps, istTime, minutesBetween, type GpsReading } from "@/lib/attendance";
+import { checkGps, formatDistance, gpsNeedsReview, istTime, locationText, minutesBetween, type GpsReading } from "@/lib/attendance";
 import { todayIST } from "@/lib/dates";
 import { normalizeCode } from "@/lib/format";
-import type { EmployeeAttendance, GpsEvidence } from "@/lib/types";
+import type { EmployeeAttendance } from "@/lib/types";
 import { hashPassword, passwordProblem, verifyPassword } from "@/server/auth/password";
 import { attendanceRecordId, branchAttendance, qrValid, writeAttendanceAudit } from "@/server/modules/attendance";
 import { getStore } from "@/server/store";
@@ -123,7 +123,7 @@ export async function changeEmployeePasswordAction(_prev: ActionState, formData:
 // ---------------------------------------------------------------------------
 
 export interface PunchInput {
-  /** location read at the moment of the punch (null = refused / not available / not asked) */
+  /** location read at the moment of the punch (null = refused / not available) */
   gps: GpsReading | null;
   /** branch QR code scanned or typed */
   qr?: string;
@@ -138,8 +138,6 @@ function cleanReading(g: unknown): GpsReading | null {
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || !Number.isFinite(acc) || acc < 0) return null;
   return { lat, lng, accuracyM: Math.min(acc, 100_000), capturedAt: String(r.capturedAt ?? "").slice(0, 40) };
 }
-
-const NEEDS_REVIEW = (g: GpsEvidence) => g.result !== "Verified" && g.result !== "Not required";
 
 /**
  * Records a punch. Server time (Asia/Kolkata business date) is the official
@@ -163,7 +161,8 @@ export async function punchAction(kind: "in" | "out", input: PunchInput): Promis
     qrCode = qrValid(branch.id, String(input?.qr ?? ""), now.getTime());
     if (!qrCode) return { error: "The branch QR code is not valid or has expired. Scan the code on the branch screen again." };
   }
-  const review = NEEDS_REVIEW(gps);
+  const review = gpsNeedsReview(settings, gps);
+  const where = gps.lat === null ? "Location was not shared." : gps.result === "Captured" ? `Location saved${gps.distanceM !== null ? `, ${formatDistance(gps.distanceM)} from branch` : ""}.` : `Location: ${locationText(gps).toLowerCase()}.`;
   if (review && settings.outsidePolicy === "reject") {
     const why =
       gps.result === "Location denied"
@@ -214,7 +213,7 @@ export async function punchAction(kind: "in" | "out", input: PunchInput): Promis
         pendingChange: null,
       });
       await writeAttendanceAudit(tx, created, { action: "punch_in", before: null, after: created, actor });
-      return { ok: true, message: `Punched in at ${istTime(at)}. ${review ? "Saved for manager review (location not verified)." : gps.result === "Verified" ? "Location verified." : ""}`.trim() };
+      return { ok: true, message: `Punched in at ${istTime(at)}. ${where}${review ? " Saved for manager review." : ""}` };
     }
     if (!rec || !rec.punchInAt || rec.source !== "EMPLOYEE_PWA" || rec.approval === "Rejected") return { error: "No punch in found for today, so punch out is not possible. Ask your manager to correct your attendance." };
     if (rec.punchOutAt) return { error: `You already punched out today at ${istTime(rec.punchOutAt)}.` };
@@ -229,7 +228,7 @@ export async function punchAction(kind: "in" | "out", input: PunchInput): Promis
       reviewNote: [rec.reviewNote, note].filter(Boolean).join(" · "),
     });
     await writeAttendanceAudit(tx, updated, { action: "punch_out", before: rec, after: updated, actor });
-    return { ok: true, message: `Punched out at ${istTime(at)}. ${updated.approval === "Pending" ? "Today's attendance waits for manager review." : "Attendance saved as Present."}` };
+    return { ok: true, message: `Punched out at ${istTime(at)}. ${where} ${updated.approval === "Pending" ? "Today's attendance waits for manager review." : "Attendance saved as Present."}` };
   });
   if (result.ok) revalidatePath("/staff", "layout");
   return result;

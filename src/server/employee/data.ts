@@ -1,7 +1,7 @@
 import "server-only";
-import { attendanceSettingsOf, attendanceState, formatMinutes, isWeeklyOff, istTime, monthDates, sourceLabel, verificationLabel } from "@/lib/attendance";
+import { attendanceSettingsOf, attendanceState, formatMinutes, isWeeklyOff, istTime, locationText, locationTone, mapUrl, monthDates, sourceLabel, timingFlags } from "@/lib/attendance";
 import { todayIST } from "@/lib/dates";
-import type { EmployeeAttendance, SalarySlip } from "@/lib/types";
+import type { EmployeeAttendance, GpsEvidence, SalarySlip } from "@/lib/types";
 import { getStore } from "@/server/store";
 import type { EmployeeContext } from "./session";
 
@@ -22,12 +22,26 @@ export interface DayLine {
   punchOut: string;
   duration: string;
   source: string;
-  verification: string;
+  flags: string[];
+  locationIn: PunchPlace | null;
+  locationOut: PunchPlace | null;
   note: string;
 }
 
+export interface PunchPlace {
+  text: string;
+  tone: string;
+  map: string;
+}
+
+export function punchPlace(g: GpsEvidence | null | undefined): PunchPlace | null {
+  const text = locationText(g);
+  return text ? { text, tone: locationTone(g), map: mapUrl(g) } : null;
+}
+
 export function toneOf(state: string): string {
-  if (state.startsWith("Present")) return state.includes("pending") ? "orange" : "green";
+  if (state.endsWith("(pending)")) return "teal";
+  if (state.startsWith("Present")) return "green";
   if (state.startsWith("Absent") || state === "Rejected" || state === "Missing punch out") return "red";
   if (state.startsWith("Half")) return "orange";
   if (state.startsWith("Leave")) return "purple";
@@ -40,14 +54,16 @@ export function toneOf(state: string): string {
 export async function ownMonth(ctx: EmployeeContext, month: string): Promise<{ lines: DayLine[]; counts: Record<string, number> }> {
   const today = todayIST();
   const records = new Map((await ownAttendance(ctx, month)).map((r) => [r.date, r]));
-  const rules = attendanceSettingsOf(ctx.branch).weeklyOff;
+  const settings = attendanceSettingsOf(ctx.branch);
+  const joined = ctx.employee.joiningDate ?? "";
   const counts: Record<string, number> = { Present: 0, Absent: 0, "Half Day": 0, Leave: 0, "Weekly Off": 0, Pending: 0 };
   const lines: DayLine[] = [];
   for (const date of monthDates(month)) {
     if (date > today) break;
     const r = records.get(date);
     let state = attendanceState(r, { today, date });
-    if (!r && isWeeklyOff(rules, date)) state = "Weekly Off";
+    if (!r && isWeeklyOff(settings.weeklyOff, date)) state = "Weekly Off";
+    if (!r && joined && date < joined) state = "Not joined";
     if (r?.approval === "Pending" || r?.pendingChange) counts.Pending++;
     if (r?.status && r.approval === "Approved") counts[r.status]++;
     else if (!r && state === "Weekly Off") counts["Weekly Off"]++;
@@ -59,7 +75,9 @@ export async function ownMonth(ctx: EmployeeContext, month: string): Promise<{ l
       punchOut: r?.punchOutAt ? istTime(r.punchOutAt) : "—",
       duration: r?.durationMin != null ? formatMinutes(r.durationMin) : "—",
       source: r ? sourceLabel(r) : "",
-      verification: r ? verificationLabel(r) : "",
+      flags: timingFlags(settings, r, { date, today }),
+      locationIn: punchPlace(r?.gpsIn),
+      locationOut: punchPlace(r?.gpsOut),
       note: r?.approval === "Rejected" ? `Rejected: ${r.rejectReason}` : r?.pendingChange ? "Correction waiting for approval" : r?.approval === "Pending" ? r.reviewNote || "Waiting for manager approval" : "",
     });
   }
