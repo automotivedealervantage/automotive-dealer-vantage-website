@@ -610,3 +610,39 @@ a {
 .st-alerts > div:last-child {
   border-bottom: 0;
 }
+
+/* result of a punch, and the punch reminder */
+.st-result {
+  text-align: center;
+  border-top: 5px solid var(--green);
+}
+.st-result-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  margin: 4px 0 10px;
+  border-radius: 50%;
+  font-size: 32px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--green);
+}
+.st-result h2 {
+  font-size: 20px;
+}
+.st-result p {
+  margin: 0 0 16px;
+}
+.st-result.t-red {
+  border-top-color: var(--red);
+}
+.st-result.t-red .st-result-mark {
+  background: var(--red);
+}
+.st-result.t-orange {
+  border-top-color: var(--orange);
+}
+.st-result.t-orange .st-result-mark {
+  background: var(--orange);
+}

@@ -1,6 +1,11 @@
 import Link from "@/components/AppLink";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/Icon";
+import { attendanceSettingsOf, punchDeadlines } from "@/lib/attendance";
+import { todayIST } from "@/lib/dates";
+import { attendanceRecordId } from "@/server/modules/attendance";
+import { getStore } from "@/server/store";
+import { PunchReminder } from "./PunchReminder";
 import type { EmployeeContext } from "@/server/employee/session";
 
 const TABS = [
@@ -11,9 +16,12 @@ const TABS = [
 ] as const;
 
 /** Header + bottom tab bar of the employee app. */
-export function StaffShell({ ctx, active, children }: { ctx: EmployeeContext; active: (typeof TABS)[number]["key"]; children: ReactNode }) {
+export async function StaffShell({ ctx, active, deadlines, children }: { ctx: EmployeeContext; active: (typeof TABS)[number]["key"]; /** given by a page that already read today's attendance */ deadlines?: ReturnType<typeof punchDeadlines>; children: ReactNode }) {
+  const date = todayIST();
+  const due = deadlines ?? punchDeadlines(attendanceSettingsOf(ctx.branch), await getStore().get("attendance", attendanceRecordId(ctx.branch.id, ctx.employee.id, date)), date);
   return (
     <div className="st-app">
+      <PunchReminder employeeId={ctx.employee.id} date={date} inBy={due.in} outBy={due.out} serverNow={new Date().toISOString()} />
       <header className="st-top">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/staff/icon-192.png" alt="" />

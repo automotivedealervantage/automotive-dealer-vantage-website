@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import type { ActionState } from "@/lib/action-state";
-import type { GpsReading } from "@/lib/attendance";
+import { readQrCode, type GpsReading } from "@/lib/attendance";
+import type { PunchResult } from "@/server/employee/actions";
 import { Icon } from "@/components/Icon";
 
-type Punch = (kind: "in" | "out", input: { gps: GpsReading | null; qr?: string }) => Promise<ActionState>;
+type Punch = (kind: "in" | "out", input: { gps: GpsReading | null; qr?: string }) => Promise<PunchResult>;
 
 type Problem = "denied" | "unavailable";
 
@@ -24,11 +24,7 @@ function readLocation(): Promise<GpsReading | Problem> {
   return read({ enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }).then((r) => (r === "unavailable" ? read({ enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }) : r));
 }
 
-interface Detector {
-  detect: (source: CanvasImageSource) => Promise<{ rawValue: string }[]>;
-}
-
-/** Branch QR: camera scan where the browser can read QR codes, or the 6-character code typed in. */
+/** Branch QR: camera scan (read on the phone itself, on every browser), or the 6-character code typed in. */
 function QrScanner({ onCode, onCancel }: { onCode: (code: string) => void; onCancel: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [typed, setTyped] = useState("");
@@ -42,40 +38,41 @@ function QrScanner({ onCode, onCancel }: { onCode: (code: string) => void; onCan
     let stream: MediaStream | null = null;
     let timer: number | undefined;
     let stopped = false;
-    const BD = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
-    if (!BD || !navigator.mediaDevices?.getUserMedia) {
-      const t = setTimeout(() => {
-        setCamera(false);
-        setNote("This phone cannot scan here. Type the 6-character code shown under the QR.");
-      }, 0);
-      return () => clearTimeout(t);
-    }
-    const detector = new BD({ formats: ["qr_code"] });
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: "environment" }, audio: false })
-      .then(async (s) => {
-        if (stopped) return s.getTracks().forEach((t) => t.stop());
-        stream = s;
-        if (!video.current) return;
-        video.current.srcObject = s;
-        await video.current.play().catch(() => {});
-        const tick = async () => {
-          if (stopped || !video.current) return;
-          try {
-            const found = await detector.detect(video.current);
-            const hit = found.find((f) => f.rawValue.startsWith("ADV-ATT:"));
-            if (hit) return done.current(hit.rawValue);
-          } catch {
-            /* keep trying */
+    const typeInstead = (why: string) => {
+      if (stopped) return;
+      setCamera(false);
+      setNote(`${why} Type the 6-character code shown under the QR.`);
+    };
+    const run = async () => {
+      if (!navigator.mediaDevices?.getUserMedia) return typeInstead("The camera cannot be used here.");
+      const [{ default: jsQR }, s] = await Promise.all([import("jsqr"), navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })]);
+      if (stopped || !video.current) return s.getTracks().forEach((t) => t.stop());
+      stream = s;
+      video.current.srcObject = s;
+      await video.current.play().catch(() => {});
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      const tick = () => {
+        const v = video.current;
+        if (stopped || !v || !ctx) return;
+        if (v.videoWidth) {
+          const scale = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));
+          canvas.width = Math.round(v.videoWidth * scale);
+          canvas.height = Math.round(v.videoHeight * scale);
+          ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const text = jsQR(img.data, img.width, img.height)?.data;
+          if (text) {
+            const code = readQrCode(text);
+            if (code) return done.current(code);
+            setNote("That is another QR code. Point the camera at the QR on the branch screen.");
           }
-          timer = window.setTimeout(tick, 300);
-        };
-        tick();
-      })
-      .catch(() => {
-        setCamera(false);
-        setNote("Camera permission was refused. Type the 6-character code shown under the QR.");
-      });
+        }
+        timer = window.setTimeout(tick, 200);
+      };
+      tick();
+    };
+    run().catch((e: unknown) => typeInstead(e instanceof DOMException && e.name === "NotAllowedError" ? "The camera is blocked: allow it for this site in your browser settings." : "The camera could not be opened."));
     return () => {
       stopped = true;
       if (timer) clearTimeout(timer);
@@ -119,12 +116,48 @@ function QrScanner({ onCode, onCancel }: { onCode: (code: string) => void; onCan
   );
 }
 
-export function PunchPanel({ punch, canIn, canOut, mustLocate, needQr, worked }: { punch: Punch; canIn: boolean; canOut: boolean; /** the branch refuses a punch without location */ mustLocate: boolean; needQr: boolean; worked: string }) {
+/** Outcome of a punch: saved, saved but sent to the manager for review, or failed. */
+function PunchResultPopup({ result, onClose, onRetry }: { result: PunchResult & { kind: "in" | "out" }; onClose: () => void; onRetry: () => void }) {
+  const what = result.kind === "in" ? "Punch in" : "Punch out";
+  const look = !result.ok ? { tone: "red", mark: "✕", title: `${what} failed` } : result.review ? { tone: "orange", mark: "!", title: `${what} sent for review` } : { tone: "green", mark: "✓", title: `${what} successful` };
+  return (
+    <div className="st-scan" role="alertdialog" aria-modal="true" aria-labelledby="pr-title" aria-describedby="pr-text">
+      <div className={`st-card st-result t-${look.tone}`}>
+        <span className="st-result-mark" aria-hidden="true">
+          {look.mark}
+        </span>
+        <h2 id="pr-title">{look.title}</h2>
+        <p id="pr-text">{result.ok ? result.message : result.error}</p>
+        {result.ok ? (
+          <button type="button" className="st-btn block" autoFocus onClick={onClose}>
+            OK
+          </button>
+        ) : (
+          <div className="st-two">
+            <button type="button" className="st-btn ghost" onClick={onClose}>
+              Close
+            </button>
+            <button type="button" className="st-btn" autoFocus onClick={onRetry}>
+              {result.badQr ? "Scan again" : "Try again"}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function PunchPanel({ punch, canIn, canOut, mustLocate, needQr, scannedQr, worked }: { punch: Punch; canIn: boolean; canOut: boolean; /** the branch refuses a punch without location */ mustLocate: boolean; needQr: boolean; /** code from the phone's camera app (the branch QR is a link to this page) */ scannedQr: string; worked: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<"" | "in" | "out">("");
   const [locating, setLocating] = useState(false);
-  const [msg, setMsg] = useState<ActionState>({});
+  const [result, setResult] = useState<(PunchResult & { kind: "in" | "out" }) | null>(null);
+  const [ready, setReady] = useState(needQr ? scannedQr : "");
+  useEffect(() => {
+    // the code is used once: it must not come back when the page is reloaded
+    if (scannedQr) window.history.replaceState(null, "", "/staff");
+  }, [scannedQr]);
   const [scan, setScan] = useState<{ kind: "in" | "out"; gps: GpsReading | null } | null>(null);
   const [confirmOut, setConfirmOut] = useState(false);
   const [noPlace, setNoPlace] = useState<{ kind: "in" | "out"; why: Problem } | null>(null);
@@ -145,11 +178,11 @@ export function PunchPanel({ punch, canIn, canOut, mustLocate, needQr, worked }:
     start(async () => {
       try {
         const res = await punch(kind, { gps, qr });
-        setMsg(res);
+        setResult({ ...res, kind });
         if (res.ok) router.refresh();
       } catch {
         // nothing is stored on the phone: the punch simply did not happen
-        setMsg({ error: "Could not reach the server, so the punch was NOT saved. Check the internet and try again." });
+        setResult({ kind, error: "Could not reach the server, so the punch was NOT saved. Check the internet and try again." });
       } finally {
         setBusy("");
       }
@@ -157,15 +190,18 @@ export function PunchPanel({ punch, canIn, canOut, mustLocate, needQr, worked }:
   }
 
   function next(kind: "in" | "out", gps: GpsReading | null) {
-    if (needQr) setScan({ kind, gps });
+    if (needQr && ready) {
+      setReady("");
+      send(kind, gps, ready);
+    } else if (needQr) setScan({ kind, gps });
     else send(kind, gps);
   }
 
   async function go(kind: "in" | "out") {
-    setMsg({});
+    setResult(null);
     setNoPlace(null);
     setConfirmOut(false);
-    if (!navigator.onLine) return setMsg({ error: "You are offline. A punch needs the internet; nothing was saved." });
+    if (!navigator.onLine) return setResult({ kind, error: "You are offline. A punch needs the internet; nothing was saved." });
     setBusy(kind);
     setLocating(true);
     const gps = await readLocation();
@@ -192,16 +228,8 @@ export function PunchPanel({ punch, canIn, canOut, mustLocate, needQr, worked }:
       </div>
       {!online && <div className="st-msg err">You are offline. Punch In / Out needs the internet.</div>}
       {locating && <div className="st-msg info">Reading your location. Select Allow if your phone asks.</div>}
-      {msg.error && (
-        <div className="st-msg err" role="alert">
-          {msg.error}
-        </div>
-      )}
-      {msg.ok && msg.message && (
-        <div className="st-msg ok" role="status">
-          {msg.message}
-        </div>
-      )}
+      {ready && !working && <div className="st-msg ok">Branch QR scanned. Now tap {canIn ? "Punch In" : "Punch Out"}.</div>}
+      {result && <PunchResultPopup result={result} onClose={() => setResult(null)} onRetry={() => go(result.kind)} />}
       {confirmOut && (
         <div className="st-scan" role="dialog" aria-modal="true" aria-labelledby="out-title">
           <div className="st-card">

@@ -3,10 +3,11 @@ import { after } from "next/server";
 import { Icon } from "@/components/Icon";
 import { InstallApp } from "@/components/staff/InstallApp";
 import { LiveClock } from "@/components/staff/LiveClock";
+import { PhoneAlerts } from "@/components/staff/PunchReminder";
 import { PunchPanel } from "@/components/staff/PunchPanel";
 import { StaffAlerts } from "@/components/staff/StaffAlerts";
 import { StaffShell } from "@/components/staff/StaffShell";
-import { attendanceSettingsOf, attendanceState, formatMinutes, isWeeklyOff, istTime, minutesBetween, prevMonth, sourceLabel, timingFlags } from "@/lib/attendance";
+import { attendanceSettingsOf, attendanceState, formatMinutes, isWeeklyOff, istTime, minutesBetween, prevMonth, punchDeadlines, readQrCode, sourceLabel, timingFlags } from "@/lib/attendance";
 import { addDays, formatDate, todayIST } from "@/lib/dates";
 import { StaffWeek } from "@/components/staff/StaffWeek";
 import { punchAction } from "@/server/employee/actions";
@@ -41,7 +42,7 @@ export default async function StaffHomePage({ searchParams }: { searchParams: Pr
     { label: "Punch out location", place: punchPlace(rec?.gpsOut) },
   ].filter((p) => p.place);
   return (
-    <StaffShell ctx={ctx} active="home">
+    <StaffShell ctx={ctx} active="home" deadlines={punchDeadlines(settings, rec, today)}>
       {sp.changed && <div className="st-msg ok">Your password has been changed.</div>}
       <section className="st-card">
         <div className="st-row">
@@ -97,7 +98,7 @@ export default async function StaffHomePage({ searchParams }: { searchParams: Pr
           </p>
         )}
         {rec?.approval === "Rejected" && <div className="st-msg err">Today&apos;s attendance was rejected: {rec.rejectReason}. Talk to your manager.</div>}
-        <PunchPanel punch={punchAction} canIn={canIn} canOut={canOut} mustLocate={settings.geofenceEnabled && settings.outsidePolicy === "reject"} needQr={settings.qrEnabled} worked={formatMinutes(worked)} />
+        <PunchPanel punch={punchAction} canIn={canIn} canOut={canOut} mustLocate={settings.geofenceEnabled && settings.outsidePolicy === "reject"} needQr={settings.qrEnabled} scannedQr={canIn || canOut ? readQrCode(typeof sp.qr === "string" ? sp.qr : "") : ""} worked={formatMinutes(worked)} />
         <div className="st-checks">
           <div>
             <Icon name="pin" size={18} />
@@ -118,6 +119,7 @@ export default async function StaffHomePage({ searchParams }: { searchParams: Pr
           Server time (IST) is used for every punch. Forgot to punch? Ask your manager for a manual entry.
         </p>
       </section>
+      <PhoneAlerts shiftStart={settings.shiftStart ?? ""} shiftEnd={settings.shiftEnd ?? ""} graceMin={settings.graceMin ?? 0} />
       <StaffAlerts alerts={alerts} />
       <StaffWeek days={week} />
       <InstallApp />

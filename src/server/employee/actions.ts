@@ -9,7 +9,7 @@ import { todayIST } from "@/lib/dates";
 import { normalizeCode } from "@/lib/format";
 import type { EmployeeAttendance } from "@/lib/types";
 import { hashPassword, passwordProblem, verifyPassword } from "@/server/auth/password";
-import { attendanceRecordId, branchAttendance, qrValid, writeAttendanceAudit } from "@/server/modules/attendance";
+import { attendanceRecordId, branchAttendance, checkQr, writeAttendanceAudit } from "@/server/modules/attendance";
 import { getStore } from "@/server/store";
 import { isQuotaError, QUOTA_MESSAGE } from "@/server/store/quota";
 import { validRootId } from "@/server/store/paths";
@@ -129,6 +129,13 @@ export interface PunchInput {
   qr?: string;
 }
 
+export interface PunchResult extends ActionState {
+  /** saved, but a manager has to review it */
+  review?: boolean;
+  /** the QR code was refused: it must be scanned again */
+  badQr?: boolean;
+}
+
 function cleanReading(g: unknown): GpsReading | null {
   if (!g || typeof g !== "object") return null;
   const r = g as Record<string, unknown>;
@@ -144,7 +151,7 @@ function cleanReading(g: unknown): GpsReading | null {
  * time; the phone's clock is never used. A punch is saved only when the
  * server answers OK: there is no offline queue.
  */
-export async function punchAction(kind: "in" | "out", input: PunchInput): Promise<ActionState> {
+export async function punchAction(kind: "in" | "out", input: PunchInput): Promise<PunchResult> {
   const ctx = await getEmployee();
   if (!ctx) return { error: "Your session has expired. Please log in again." };
   if (ctx.login.mustChangePassword) return { error: "Change your temporary password first." };
@@ -158,8 +165,9 @@ export async function punchAction(kind: "in" | "out", input: PunchInput): Promis
 
   let qrCode: string | null = null;
   if (settings.qrEnabled) {
-    qrCode = qrValid(branch.id, String(input?.qr ?? ""), now.getTime());
-    if (!qrCode) return { error: "The branch QR code is not valid or has expired. Scan the code on the branch screen again." };
+    const checked = await checkQr(branch, String(input?.qr ?? ""), now.getTime());
+    if ("error" in checked) return { error: checked.error, badQr: true };
+    qrCode = checked.code;
   }
   const review = gpsNeedsReview(settings, gps);
   const where = gps.lat === null ? "Location was not shared." : gps.result === "Captured" ? `Location saved${gps.distanceM !== null ? `, ${formatDistance(gps.distanceM)} from branch` : ""}.` : `Location: ${locationText(gps).toLowerCase()}.`;
@@ -169,15 +177,22 @@ export async function punchAction(kind: "in" | "out", input: PunchInput): Promis
         ? "your location was not available"
         : gps.result === "Low accuracy"
           ? `the GPS reading was not accurate enough (about ${gps.accuracyM} m)`
-          : `you are about ${gps.distanceM} m from the branch (allowed ${settings.radiusM} m)`;
-    return { error: `Punch not saved: ${why}. Try again at the branch, or ask your manager to enter your attendance manually.` };
+          : `you are outside the branch: ${formatDistance(gps.distanceM ?? 0)} away (allowed ${formatDistance(settings.radiusM)})`;
+    return { error: `Your punch was not saved because ${why}. Try again at the branch, or ask your manager to enter your attendance manually.` };
   }
+  const reviewText = `Your request is going to your manager for review because ${
+    gps.result === "Outside radius"
+      ? `you punched ${kind} from outside the branch (${formatDistance(gps.distanceM ?? 0)} away)`
+      : gps.result === "Low accuracy"
+        ? "your phone could not find your exact location"
+        : "your location was not shared"
+  }.`;
   const note = review ? `${kind === "in" ? "Punch in" : "Punch out"}: ${gps.result.toLowerCase()}${gps.distanceM !== null ? ` (${gps.distanceM} m from branch)` : ""}` : "";
   const actor = `${employee.employeeCode} (employee app)`;
   const id = attendanceRecordId(branch.id, employee.id, date);
   const store = getStore();
 
-  const result = await store.transaction(async (tx): Promise<ActionState> => {
+  const result = await store.transaction(async (tx): Promise<PunchResult> => {
     const rec = await tx.get("attendance", id);
     if (kind === "in") {
       if (rec?.punchInAt) return { error: `You already punched in today at ${istTime(rec.punchInAt)}.` };
@@ -213,11 +228,11 @@ export async function punchAction(kind: "in" | "out", input: PunchInput): Promis
         pendingChange: null,
       });
       await writeAttendanceAudit(tx, created, { action: "punch_in", before: null, after: created, actor });
-      return { ok: true, message: `Punched in at ${istTime(at)}. ${where}${review ? " Saved for manager review." : ""}` };
+      return { ok: true, review, message: `Punched in at ${istTime(at)}. ${review ? reviewText : where}` };
     }
     if (!rec || !rec.punchInAt || rec.source !== "EMPLOYEE_PWA" || rec.approval === "Rejected") return { error: "No punch in found for today, so punch out is not possible. Ask your manager to correct your attendance." };
     if (rec.punchOutAt) return { error: `You already punched out today at ${istTime(rec.punchOutAt)}.` };
-    if (qrCode && qrCode === rec.qrInCode) return { error: "This QR code was already used for your punch in. Wait for the code on the branch screen to change and scan again." };
+    if (qrCode && qrCode === rec.qrInCode) return { badQr: true, error: "This QR code was already used for your punch in. Wait for the code on the branch screen to change and scan again." };
     const updated = await tx.update("attendance", id, {
       punchOutAt: at,
       durationMin: minutesBetween(rec.punchInAt, at),
@@ -228,7 +243,7 @@ export async function punchAction(kind: "in" | "out", input: PunchInput): Promis
       reviewNote: [rec.reviewNote, note].filter(Boolean).join(" · "),
     });
     await writeAttendanceAudit(tx, updated, { action: "punch_out", before: rec, after: updated, actor });
-    return { ok: true, message: `Punched out at ${istTime(at)}. ${where} ${updated.approval === "Pending" ? "Today's attendance waits for manager review." : "Attendance saved as Present."}` };
+    return { ok: true, review, message: `Punched out at ${istTime(at)}. ${review ? reviewText : `${where} ${updated.approval === "Pending" ? "Your punch in is still waiting for your manager's review." : "Attendance saved as Present."}`}` };
   });
   if (result.ok) revalidatePath("/staff", "layout");
   return result;

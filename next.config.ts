@@ -24,9 +24,9 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  // Location may be asked for on our own pages only (attendance punch, branch location). It must be allowed on every
+  // Location and camera may be asked for on our own pages only (attendance punch, branch QR). They must be allowed on every
   // page: the browser keeps the policy of the first page opened while the user moves around inside the app.
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self)" },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
 ];
 
@@ -47,12 +47,7 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    // A later entry overrides the same header of an earlier one.
-    return [
-      { source: "/:path*", headers: securityHeaders },
-      // employee attendance app: location and camera (branch QR) only at the moment of a punch, after the user allows it
-      { source: "/staff/:path*", headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self)" }] },
-    ];
+    return [{ source: "/:path*", headers: securityHeaders }];
   },
 };
 

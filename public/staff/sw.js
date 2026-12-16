@@ -8,7 +8,7 @@
  *
  * Bump VERSION to roll out a new worker; old caches are deleted on activate.
  */
-const VERSION = "adv-staff-v1";
+const VERSION = "adv-staff-v2";
 const SHELL = ["/staff/offline.html", "/staff/icon-192.png", "/staff/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -26,6 +26,17 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data === "skip-waiting") self.skipWaiting();
+});
+
+// a punch reminder was tapped: open the app
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const open = list.find((c) => new URL(c.url).pathname.startsWith("/staff"));
+      return open ? open.focus() : self.clients.openWindow("/staff");
+    }),
+  );
 });
 
 function isStaticAsset(url) {
