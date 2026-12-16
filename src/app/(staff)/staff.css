@@ -600,3 +600,13 @@ a {
 .st-day {
   scroll-margin: 70px 0 90px;
 }
+
+/* customer vehicle alerts on the home screen */
+.st-alerts > div {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.st-alerts > div:last-child {
+  border-bottom: 0;
+}

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { after } from "next/server";
 import { Icon } from "@/components/Icon";
 import { InstallApp } from "@/components/staff/InstallApp";
 import { LiveClock } from "@/components/staff/LiveClock";
 import { PunchPanel } from "@/components/staff/PunchPanel";
+import { StaffAlerts } from "@/components/staff/StaffAlerts";
 import { StaffShell } from "@/components/staff/StaffShell";
 import { attendanceSettingsOf, attendanceState, formatMinutes, isWeeklyOff, istTime, minutesBetween, prevMonth, sourceLabel, timingFlags } from "@/lib/attendance";
 import { addDays, formatDate, todayIST } from "@/lib/dates";
@@ -11,18 +13,22 @@ import { punchAction } from "@/server/employee/actions";
 import { ownMonth, punchPlace, toneOf } from "@/server/employee/data";
 import { requireEmployee } from "@/server/employee/session";
 import { attendanceRecordId } from "@/server/modules/attendance";
+import { runAlertRemindersQuietly } from "@/server/modules/vehicleAlerts";
+import { employeeAlerts } from "@/server/employee/alerts";
 import { getStore } from "@/server/store";
 
 export const metadata: Metadata = { title: "Home" };
 
 export default async function StaffHomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireEmployee();
+  // the day's alert reminders, after the page is sent (does nothing once done for the day)
+  after(() => runAlertRemindersQuietly(ctx.employee.dealerId));
   const sp = await searchParams;
   const today = todayIST();
   const weekStart = addDays(today, -6);
   const [thisMonth, lastMonth] = await Promise.all([ownMonth(ctx, today.slice(0, 7)), weekStart.slice(0, 7) < today.slice(0, 7) ? ownMonth(ctx, prevMonth(today.slice(0, 7))) : null]);
   const week = [...thisMonth.lines, ...(lastMonth?.lines ?? [])].filter((l) => l.date >= weekStart).reverse();
-  const rec = await getStore().get("attendance", attendanceRecordId(ctx.branch.id, ctx.employee.id, today));
+  const [rec, alerts] = await Promise.all([getStore().get("attendance", attendanceRecordId(ctx.branch.id, ctx.employee.id, today)), employeeAlerts(ctx.employee)]);
   const settings = attendanceSettingsOf(ctx.branch);
   let state = attendanceState(rec, { today, date: today });
   if (!rec && isWeeklyOff(settings.weeklyOff, today)) state = "Weekly Off";
@@ -112,6 +118,7 @@ export default async function StaffHomePage({ searchParams }: { searchParams: Pr
           Server time (IST) is used for every punch. Forgot to punch? Ask your manager for a manual entry.
         </p>
       </section>
+      <StaffAlerts alerts={alerts} />
       <StaffWeek days={week} />
       <InstallApp />
     </StaffShell>
