@@ -1,12 +1,12 @@
 "use server";
 
 import { ATTACHMENT_FORMATS, MAX_ATTACHMENT_BYTES } from "@/lib/attachments";
-import { CENTRAL, MAX_COMPLAINT_FILES, MAX_DESCRIPTION, MAX_MESSAGE, MAX_SUBJECT, openGroups, SATISFACTION, type PortalOptions, type PortalTicket, type PortalVehicle } from "@/lib/complaints";
+import { CENTRAL, MAX_COMPLAINT_FILES, MAX_DESCRIPTION, MAX_MESSAGE, MAX_SUBJECT, openGroups, SATISFACTION, startClock, type PortalOptions, type PortalTicket, type PortalVehicle } from "@/lib/complaints";
 import { todayIST } from "@/lib/dates";
-import type { Attachment, Complaint } from "@/lib/types";
+import type { Attachment, Complaint, WorkClock } from "@/lib/types";
 import { cloudinaryReady, uploadTicket, verifyUpload, type UploadTicket } from "@/server/cloudinary";
 import { RuleError } from "@/server/common";
-import { addComplaintEvent, complaintEntity, complaintMasters } from "@/server/modules/complaints";
+import { addComplaintEvent, complaintEntity, complaintMasters, workClock } from "@/server/modules/complaints";
 import { allBranchIds } from "@/server/modules/vehicleChecks";
 import { getStore, type DataStore } from "@/server/store";
 import { branchRecordId, newKey } from "@/server/store/paths";
@@ -209,14 +209,14 @@ export async function resumeTicketAction(token: string): Promise<{ ticket: Porta
 }
 
 /** The customer's answer to a Resolved complaint, saved only once. */
-async function answer(token: string, change: (c: Complaint) => { patch: Partial<Complaint>; event: Parameters<typeof addComplaintEvent>[3]; summary: string }): Promise<{ ticket: PortalTicket }> {
+async function answer(token: string, change: (c: Complaint, work: WorkClock) => { patch: Partial<Complaint>; event: Parameters<typeof addComplaintEvent>[3]; summary: string }): Promise<{ ticket: PortalTicket }> {
   const id = await provenTicketId(token);
   const store = getStore();
   await store.transaction(async (tx) => {
     const c = await tx.get("complaints", id);
     if (!c) throw new RuleError("Complaint not found.");
     if (c.status !== "Resolved") throw new RuleError(c.status === "Closed" ? "This complaint is already closed." : "We are still working on this complaint. You can close it once it is Resolved.");
-    const { patch, event, summary } = change(c);
+    const { patch, event, summary } = change(c, (await workClock(c, tx)) ?? { since: "", ms: 0 });
     await tx.update("complaints", id, patch);
     await addComplaintEvent(tx, c, null, event);
     await auditCustomer(tx, c, "status", summary);
@@ -243,8 +243,8 @@ export async function closeComplaintAction(token: string, ratingInput: number, f
 export async function reopenComplaintAction(token: string, reasonInput: string): Promise<{ ticket: PortalTicket } | Failed> {
   return safely(async () => {
     const reason = str(reasonInput, MAX_MESSAGE);
-    return answer(token, (c) => ({
-      patch: { status: "In Process", reopenCount: c.reopenCount + 1, resolvedById: "", resolvedByName: "", resolvedByUser: "", resolvedAt: "", resolutionRemarks: "" },
+    return answer(token, (c, work) => ({
+      patch: { status: "In Process", work: startClock(work, new Date().toISOString()), reopenCount: c.reopenCount + 1, resolvedById: "", resolvedByName: "", resolvedByUser: "", resolvedAt: "", resolutionRemarks: "" },
       event: { type: "Reopened", visibility: "PUBLIC", text: reason, before: c.status, after: "In Process" },
       summary: `${c.ticketNo}: reopened by the customer${reason ? `: ${reason}` : ""}`,
     }));
