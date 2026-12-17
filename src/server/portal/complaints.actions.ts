@@ -10,7 +10,7 @@ import { addComplaintEvent, complaintEntity, complaintMasters } from "@/server/m
 import { allBranchIds } from "@/server/modules/vehicleChecks";
 import { getStore, type DataStore } from "@/server/store";
 import { branchRecordId, newKey } from "@/server/store/paths";
-import { matchTicket, matchVehicle, portalOptions, provenTicketId, provenVehicle, publicTicket, uploadFolder } from "./complaints";
+import { matchTicket, matchVehicle, portalOptions, provenTicketId, provenVehicle, publicTicket, publicVehicle, uploadFolder } from "./complaints";
 
 /** Actions of the public complaint page. There is no login: each one checks the signed proof of the step before it. */
 
@@ -31,6 +31,17 @@ const REQUEST_ID = /^[A-Za-z0-9-]{20,60}$/;
 
 async function auditCustomer(tx: DataStore, c: Complaint, action: string, summary: string) {
   await tx.create("auditLogs", { actor: "Customer", role: "CUSTOMER", dealerId: c.dealerId, branchId: c.branchId, action, entity: complaintEntity(c), entityId: c.id, summary: summary.slice(0, 500) });
+}
+
+/** Page refresh on the new-complaint form: the same vehicle again. Null when the proof has run out or the vehicle details changed. */
+export async function resumeVehicleAction(token: string): Promise<{ found: { vehicle: PortalVehicle; options: PortalOptions; uploads: boolean } | null } | Failed> {
+  return safely(async () => {
+    const v = await provenVehicle(token).catch((e) => {
+      if (e instanceof RuleError) return null;
+      throw e;
+    });
+    return { found: v && { vehicle: publicVehicle(v), options: await portalOptions(), uploads: cloudinaryReady() } };
+  });
 }
 
 export async function verifyVehicleAction(input: { mobile: string; registrationNo: string; frameNo: string }): Promise<{ token: string; vehicle: PortalVehicle; options: PortalOptions; uploads: boolean } | Failed> {
@@ -184,8 +195,17 @@ export async function createComplaintAction(token: string, input: ComplaintInput
   });
 }
 
-export async function trackComplaintAction(input: { ticketNo: string; registrationNo: string; frameNo: string }): Promise<{ token: string; ticket: PortalTicket } | Failed> {
-  return safely(() => matchTicket(str(input?.ticketNo), str(input?.registrationNo), str(input?.frameNo)));
+export async function trackComplaintAction(input: { ticketNo: string; vehicleNo: string }): Promise<{ token: string; ticket: PortalTicket } | Failed> {
+  return safely(() => matchTicket(str(input?.ticketNo), str(input?.vehicleNo)));
+}
+
+/** Page refresh: opens the same complaint again with its latest status. Null when the proof has run out. */
+export async function resumeTicketAction(token: string): Promise<{ ticket: PortalTicket | null } | Failed> {
+  return safely(async () => {
+    const id = await provenTicketId(token).catch(() => "");
+    const c = id ? await getStore().get("complaints", id) : null;
+    return { ticket: c ? await publicTicket(c) : null };
+  });
 }
 
 /** The customer's answer to a Resolved complaint, saved only once. */

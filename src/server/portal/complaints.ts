@@ -29,8 +29,9 @@ function secret(): Uint8Array {
   return new TextEncoder().encode(s);
 }
 
+/** An opened complaint can be refreshed for 12 hours; the vehicle check for a new complaint lasts one hour. */
 export async function signProof(proof: Proof): Promise<string> {
-  return new SignJWT({ proof }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("60m").setIssuer(AUDIENCE).setAudience(AUDIENCE).sign(secret());
+  return new SignJWT({ proof }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime(proof.kind === "ticket" ? "12h" : "60m").setIssuer(AUDIENCE).setAudience(AUDIENCE).sign(secret());
 }
 
 async function readProof<K extends Proof["kind"]>(token: unknown, kind: K): Promise<Extract<Proof, { kind: K }>> {
@@ -186,20 +187,20 @@ export const uploadFolder = (v: MatchedVehicle, requestId: string) => `adv/custo
 // Track Complaint
 // ---------------------------------------------------------------------------
 
-export async function matchTicket(ticketInput: string, regInput: string, frameInput: string): Promise<{ token: string; ticket: PortalTicket }> {
+export async function matchTicket(ticketInput: string, vehicleInput: string): Promise<{ token: string; ticket: PortalTicket }> {
   const ticketNo = ticketInput.replace(/\s+/g, "").toUpperCase().slice(0, 20);
-  const registrationNo = normalizeRegNo(regInput);
-  const frameNo = normalizeFrame(frameInput);
-  if (!ticketNo || !registrationNo || !frameNo) throw new RuleError("Enter the complaint number, registration number and frame number.");
+  const registrationNo = normalizeRegNo(vehicleInput);
+  const frameNo = normalizeFrame(vehicleInput);
+  if (!ticketNo || !registrationNo || !frameNo) throw new RuleError("Enter the complaint number and the registration or frame number.");
   const c = await withThrottle(
     `ticket:${ticketNo}`,
     async () => {
       if (!/^CMP-\d{4}-\d{6,}$/.test(ticketNo)) return null;
       const ref = await getStore().get("complaintNumbers", ticketNo);
       const found = ref ? await getStore().get("complaints", ref.complaintId) : null;
-      return found && found.registrationNo === registrationNo && found.frameNo === frameNo ? found : null;
+      return found && (found.registrationNo === registrationNo || found.frameNo === frameNo) ? found : null;
     },
-    "No complaint matches these details. Please check all three and try again.",
+    "No complaint matches these details. Please check both and try again.",
   );
   return { token: await signProof({ kind: "ticket", id: c.id }), ticket: await publicTicket(c) };
 }

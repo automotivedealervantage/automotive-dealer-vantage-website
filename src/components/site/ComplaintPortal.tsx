@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, useTransition, type FormEvent } from "reac
 import { ATTACHMENT_ACCEPT, MAX_ATTACHMENT_BYTES } from "@/lib/attachments";
 import { MAX_COMPLAINT_FILES, MAX_DESCRIPTION, MAX_SUBJECT, type PortalOptions, type PortalVehicle } from "@/lib/complaints";
 import { sendFile } from "@/lib/uploadFile";
-import { complaintUploadAction, createComplaintAction, verifyVehicleAction, type UploadedFile } from "@/server/portal/complaints.actions";
-import { call, Facts, failed, Field, Problem, val, VehicleFields, type Errors } from "./ComplaintParts";
+import { complaintUploadAction, createComplaintAction, resumeVehicleAction, verifyVehicleAction, type UploadedFile } from "@/server/portal/complaints.actions";
+import { call, Facts, failed, Field, keepProof, keptProof, Loading, Problem, TIMED_OUT, val, VehicleFields, type Errors } from "./ComplaintParts";
 import { ComplaintTrack } from "./ComplaintTrack";
 import { Icon } from "./Icon";
 
@@ -13,6 +13,10 @@ type View = "" | "create" | "track";
 
 export function ComplaintPortal({ initial }: { initial: View }) {
   const [view, setView] = useState<View>(initial);
+  function open(next: View) {
+    setView(next);
+    window.history.replaceState(null, "", `?view=${next}`); // a refresh opens the same part again
+  }
   return (
     <>
       <div className="cmp-choices">
@@ -22,7 +26,7 @@ export function ComplaintPortal({ initial }: { initial: View }) {
             ["track", "route", "Track complaint", "Check status, reply or close"],
           ] as const
         ).map(([key, icon, title, text]) => (
-          <button key={key} type="button" className={`cmp-choice${view === key ? " is-active" : ""}`} aria-pressed={view === key} onClick={() => setView(key)}>
+          <button key={key} type="button" className={`cmp-choice${view === key ? " is-active" : ""}`} aria-pressed={view === key} onClick={() => open(key)}>
             <Icon name={icon} size={22} />
             <span>
               <b>{title}</b>
@@ -31,7 +35,7 @@ export function ComplaintPortal({ initial }: { initial: View }) {
           </button>
         ))}
       </div>
-      {view === "create" && <Create onTrack={() => setView("track")} />}
+      {view === "create" && <Create onTrack={() => open("track")} />}
       {view === "track" && <ComplaintTrack />}
     </>
   );
@@ -47,7 +51,24 @@ interface Verified {
 function Create({ onTrack }: { onTrack: () => void }) {
   const [verified, setVerified] = useState<Verified | null>(null);
   const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
   const [pending, start] = useTransition();
+
+  useEffect(() => {
+    start(async () => {
+      const token = keptProof("vehicle");
+      if (token) {
+        const r = await call(() => resumeVehicleAction(token));
+        if (failed(r)) setError(r.error);
+        else if (r.found) setVerified({ token, ...r.found });
+        else {
+          keepProof("vehicle", "");
+          setError(TIMED_OUT);
+        }
+      }
+      setReady(true);
+    });
+  }, []);
 
   function verify(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -56,11 +77,20 @@ function Create({ onTrack }: { onTrack: () => void }) {
     start(async () => {
       const r = await call(() => verifyVehicleAction({ mobile: val(f, "mobile"), registrationNo: val(f, "registrationNo"), frameNo: val(f, "frameNo") }));
       if (failed(r)) setError(r.error);
-      else setVerified(r);
+      else {
+        keepProof("vehicle", r.token);
+        setVerified(r);
+      }
     });
   }
 
-  if (verified) return <ComplaintForm verified={verified} onRestart={() => setVerified(null)} onTrack={onTrack} />;
+  function restart() {
+    keepProof("vehicle", "");
+    setVerified(null);
+  }
+
+  if (verified) return <ComplaintForm verified={verified} onRestart={restart} onTrack={onTrack} />;
+  if (!ready) return <Loading />;
   return (
     <form className="cmp-card" onSubmit={verify}>
       <h2>Find your vehicle</h2>
@@ -134,7 +164,12 @@ function ComplaintForm({ verified, onRestart, onTrack }: { verified: Verified; o
       if (failed(r)) {
         setError(r.error);
         setErrors(r.fieldErrors ?? {});
-      } else setTicketNo(r.ticketNo);
+      } else {
+        // sent: a refresh must not offer the same form again, and Track starts with the new number
+        keepProof("vehicle", "");
+        keepProof("ticket", "");
+        setTicketNo(r.ticketNo);
+      }
     });
   }
 
@@ -288,7 +323,7 @@ function SuccessPopup({ ticketNo, onTrack }: { ticketNo: string; onTrack: () => 
       >
         {copied ? "Copied" : "Copy number"}
       </button>
-      <p className="cmp-note">Please note this number. Use this Complaint Number with your Vehicle Registration Number and Frame Number to track your complaint.</p>
+      <p className="cmp-note">Please note this number. Use this Complaint Number with your Vehicle Registration Number or Frame Number to track your complaint.</p>
       <button type="button" className="btn btn-primary btn-lg cmp-submit" onClick={onTrack}>
         Track complaint
       </button>

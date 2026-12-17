@@ -14,6 +14,33 @@ export async function call<T extends object>(run: () => Promise<T | Failure>): P
   }
 }
 
+/** The signed proof stays in this browser tab only, so a refresh does not ask for the details again. */
+const KEEP = "adv-complaint-";
+export function keepProof(kind: "ticket" | "vehicle", token: string) {
+  try {
+    if (token) sessionStorage.setItem(KEEP + kind, token);
+    else sessionStorage.removeItem(KEEP + kind);
+  } catch {
+    // storage blocked by the browser: the page works, only a refresh starts again
+  }
+}
+export function keptProof(kind: "ticket" | "vehicle"): string {
+  try {
+    return sessionStorage.getItem(KEEP + kind) ?? "";
+  } catch {
+    return "";
+  }
+}
+export const TIMED_OUT = "For your safety this page has timed out. Please enter your details again.";
+
+export function Loading() {
+  return (
+    <p className="cmp-card" role="status">
+      Loading…
+    </p>
+  );
+}
+
 export const failed = (r: object): r is Failure => "error" in r;
 export const val = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -57,7 +84,7 @@ export function Facts({ items }: { items: [string, string][] }) {
   );
 }
 
-/** Registration and frame number: the same two fields in both forms. */
+/** Registration and frame number of the vehicle check. */
 export function VehicleFields() {
   return (
     <>

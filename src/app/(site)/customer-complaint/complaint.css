@@ -134,7 +134,8 @@
 }
 #registrationNo,
 #frameNo,
-#ticketNo {
+#ticketNo,
+#vehicleNo {
   text-transform: uppercase;
 }
 .cmp-field.has-error input,
@@ -329,6 +330,7 @@
   list-style: none;
 }
 .cmp-timeline small {
+  display: block;
   color: var(--ink-soft);
 }
 @media (max-width: 560px) {

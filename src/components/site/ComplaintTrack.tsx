@@ -1,35 +1,63 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useEffect, useState, useTransition, type FormEvent } from "react";
 import { MAX_MESSAGE, SATISFACTION, stars, type PortalTicket } from "@/lib/complaints";
 import { formatTimestamp } from "@/lib/dates";
-import { closeComplaintAction, reopenComplaintAction, trackComplaintAction } from "@/server/portal/complaints.actions";
-import { call, Facts, failed, Field, Problem, val, VehicleFields } from "./ComplaintParts";
+import { closeComplaintAction, reopenComplaintAction, resumeTicketAction, trackComplaintAction } from "@/server/portal/complaints.actions";
+import { call, Facts, failed, Field, keepProof, keptProof, Loading, Problem, TIMED_OUT, val } from "./ComplaintParts";
 
 export function ComplaintTrack() {
   const [found, setFound] = useState<{ token: string; ticket: PortalTicket } | null>(null);
   const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
   const [pending, start] = useTransition();
+
+  useEffect(() => {
+    start(async () => {
+      const token = keptProof("ticket");
+      if (token) {
+        const r = await call(() => resumeTicketAction(token));
+        if (failed(r)) setError(r.error);
+        else if (r.ticket) setFound({ token, ticket: r.ticket });
+        else {
+          keepProof("ticket", "");
+          setError(TIMED_OUT);
+        }
+      }
+      setReady(true);
+    });
+  }, []);
 
   function track(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setError("");
     start(async () => {
-      const r = await call(() => trackComplaintAction({ ticketNo: val(f, "ticketNo"), registrationNo: val(f, "registrationNo"), frameNo: val(f, "frameNo") }));
+      const r = await call(() => trackComplaintAction({ ticketNo: val(f, "ticketNo"), vehicleNo: val(f, "vehicleNo") }));
       if (failed(r)) setError(r.error);
-      else setFound(r);
+      else {
+        keepProof("ticket", r.token);
+        setFound(r);
+      }
     });
   }
 
-  if (found) return <Ticket token={found.token} ticket={found.ticket} onChange={(ticket) => setFound({ ...found, ticket })} onBack={() => setFound(null)} />;
+  function leave() {
+    keepProof("ticket", "");
+    setFound(null);
+  }
+
+  if (found) return <Ticket token={found.token} ticket={found.ticket} onChange={(ticket) => setFound({ ...found, ticket })} onBack={leave} />;
+  if (!ready) return <Loading />;
   return (
     <form className="cmp-card" onSubmit={track}>
       <h2>Track your complaint</h2>
       <Field id="ticketNo" label="Complaint number" required hint="For example CMP-2026-000001">
         <input id="ticketNo" name="ticketNo" required maxLength={20} autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-describedby="ticketNo-msg" />
       </Field>
-      <VehicleFields />
+      <Field id="vehicleNo" label="Registration number or frame number" required hint="Any one of the two, the full number">
+        <input id="vehicleNo" name="vehicleNo" required maxLength={30} autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-describedby="vehicleNo-msg" />
+      </Field>
       <Problem text={error} />
       <button className="btn btn-primary btn-lg cmp-submit" disabled={pending}>
         {pending ? "Searching…" : "Track complaint"}
