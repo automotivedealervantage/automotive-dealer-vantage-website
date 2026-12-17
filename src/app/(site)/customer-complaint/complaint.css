@@ -1,0 +1,348 @@
+/* Customer complaint page (uses the colours and buttons of site.css) */
+.cmp-header {
+  display: flex;
+  align-items: center;
+  height: var(--header-h);
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+}
+.cmp-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 10px 0;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.cmp-home:hover {
+  color: var(--ink);
+}
+.cmp-main {
+  background: var(--surface-tint);
+  min-height: calc(100vh - var(--header-h));
+  padding: 48px 18px 80px;
+}
+.cmp-wrap {
+  max-width: 720px;
+  margin: 0 auto;
+}
+.cmp-wrap h1 {
+  font-size: clamp(1.7rem, 5vw, 2.3rem);
+  font-weight: 800;
+}
+.cmp-lead {
+  margin: 10px 0 24px;
+  color: var(--ink-soft);
+}
+.cmp-choices,
+.cmp-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.cmp-choice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: #fff;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.cmp-choice svg {
+  flex-shrink: 0;
+  color: var(--blue-600);
+}
+.cmp-choice b,
+.cmp-choice small {
+  display: block;
+}
+.cmp-choice small,
+.cmp-note,
+.cmp-field small {
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+}
+.cmp-choice:hover,
+.cmp-choice.is-active {
+  border-color: var(--blue-600);
+}
+.cmp-choice.is-active {
+  background: var(--blue-50);
+}
+.cmp-card {
+  display: grid;
+  gap: 18px;
+  margin-top: 18px;
+  padding: 24px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.cmp-card > * {
+  min-width: 0;
+}
+.cmp-card h2 {
+  font-size: 1.2rem;
+}
+.cmp-card h3 {
+  font-size: 1.02rem;
+}
+.cmp-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.cmp-field {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-width: 0;
+}
+.cmp-field label,
+.cmp-stars legend {
+  font-weight: 700;
+  font-size: 0.94rem;
+}
+/* 16px text: phones do not zoom into the field */
+.cmp-field input,
+.cmp-field select,
+.cmp-field textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 13px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background: #fff;
+  border: 1.5px solid #b9c5d6;
+  border-radius: 10px;
+}
+.cmp-field select:disabled {
+  background: var(--surface-tint);
+  color: var(--ink-soft);
+}
+.cmp-field textarea {
+  resize: vertical;
+}
+#registrationNo,
+#frameNo,
+#ticketNo {
+  text-transform: uppercase;
+}
+.cmp-field.has-error input,
+.cmp-field.has-error select,
+.cmp-field.has-error textarea {
+  border-color: #c2262c;
+}
+.cmp-field .cmp-error {
+  color: #b01f25;
+  font-weight: 600;
+}
+.cmp-alert {
+  padding: 12px 14px;
+  color: #8f191e;
+  background: #fdf0f0;
+  border: 1px solid #f0c4c6;
+  border-radius: 10px;
+}
+.cmp-submit {
+  width: 100%;
+}
+.cmp-submit:disabled {
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+.cmp-link {
+  justify-self: start;
+  padding: 6px 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--blue-600);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.cmp-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  margin: 0;
+}
+.cmp-facts dt {
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+.cmp-facts dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.cmp-files {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cmp-files li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cmp-files span,
+.cmp-text {
+  overflow-wrap: anywhere;
+}
+.cmp-text {
+  white-space: pre-wrap;
+}
+.cmp-dialog {
+  width: min(440px, calc(100vw - 32px));
+  margin: auto;
+  padding: 28px 24px 24px;
+  text-align: center;
+  color: var(--ink);
+  border: 0;
+  border-radius: 16px;
+}
+.cmp-dialog::backdrop {
+  background: rgba(8, 22, 43, 0.6);
+}
+.cmp-dialog h2 {
+  margin: 14px 0 10px;
+  font-size: 1.25rem;
+}
+.cmp-dialog .cmp-note {
+  margin: 12px 0 18px;
+}
+.cmp-tick {
+  display: inline-grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  color: #fff;
+  background: #16804f;
+  border-radius: 50%;
+}
+.cmp-number {
+  margin: 6px 0;
+  font-size: 1.7rem;
+  font-weight: 800;
+}
+.cmp-status {
+  padding: 5px 12px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #8f191e;
+  background: #fdf0f0;
+  border-radius: 999px;
+}
+.cmp-status.is-in-process {
+  color: #7a4300;
+  background: #fff3e0;
+}
+.cmp-status.is-resolved {
+  color: #0c5a37;
+  background: #e6f6ee;
+}
+.cmp-status.is-closed {
+  color: #3d4a5c;
+  background: #e9eef5;
+}
+.cmp-box {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  background: var(--surface-tint);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.cmp-box form {
+  display: grid;
+  gap: 14px;
+  margin-top: 6px;
+}
+.cmp-answer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.cmp-btn {
+  color: var(--ink);
+  background: #fff;
+  border-color: #b9c5d6;
+}
+.cmp-stars {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cmp-stars legend {
+  padding: 0;
+}
+.cmp-stars label {
+  position: relative;
+  padding: 2px 5px;
+  font-size: 2.1rem;
+  line-height: 1.2;
+  color: #a9b5c6;
+  cursor: pointer;
+}
+.cmp-stars label.is-on {
+  color: #c77700;
+}
+.cmp-stars input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.cmp-stars label:has(:focus-visible) {
+  outline: 3px solid var(--blue-400);
+  border-radius: 6px;
+}
+.cmp-stars small {
+  margin-left: 10px;
+  font-weight: 700;
+}
+.cmp-timeline {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cmp-timeline small {
+  color: var(--ink-soft);
+}
+@media (max-width: 560px) {
+  .cmp-main {
+    padding-top: 28px;
+  }
+  .cmp-choices,
+  .cmp-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cmp-card {
+    padding: 18px;
+  }
+}
+.cmp-main button {
+  font-family: inherit;
+}

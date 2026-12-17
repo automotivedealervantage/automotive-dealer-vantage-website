@@ -6,6 +6,7 @@ import type { SP } from "./common";
 import { listAccidents, accidentColumns } from "./modules/accident";
 import { alertColumns, listAlerts } from "./modules/alerts";
 import { CLAIM_KINDS, claimColumns, listClaims } from "./modules/claims";
+import { complaintColumns, complaintEmployeeColumns, complaintRatingColumns, complaintReport, listComplaints } from "./modules/complaints";
 import { emailLogColumns, listEmailLogs } from "./modules/email";
 import { listPsf, psfColumns } from "./modules/psf";
 import { jobCardColumns, listJobCards } from "./modules/jobCards";
@@ -59,6 +60,9 @@ export const EXPORTS: Record<string, ExportDef> = {
   "vehicle-alerts-active": { module: "vehicleAlerts", title: "Active vehicle alerts", columns: vehicleAlertColumns.active, rows: async (u, sp) => (await listVehicleAlerts(u, { ...sp, view: "active" })).rows },
   "vehicle-alerts-resolved": { module: "vehicleAlerts", title: "Resolved vehicle alerts", columns: vehicleAlertColumns.resolved, rows: async (u, sp) => (await listVehicleAlerts(u, { ...sp, view: "resolved" })).rows },
   "vehicle-alerts-closed": { module: "vehicleAlerts", title: "Closed vehicle alerts", columns: vehicleAlertColumns.closed, rows: async (u, sp) => (await listVehicleAlerts(u, { ...sp, view: "closed" })).rows },
+  complaints: { module: "complaints", title: "Customer complaints", columns: complaintColumns, rows: async (u, sp) => (await listComplaints(u, sp)).rows },
+  "complaint-employees": { module: "complaints", title: "Employee rating report", columns: complaintEmployeeColumns, rows: async (u, sp) => (await complaintReport(u, sp)).employees },
+  "complaint-ratings": { module: "complaints", title: "Customer ratings", columns: complaintRatingColumns, rows: async (u, sp) => (await complaintReport(u, sp)).rated },
   "email-logs": { module: "emailFollowups", title: "Follow-up emails", columns: emailLogColumns, rows: (u, sp) => listEmailLogs(u, sp) },
   psf: { module: "psf", title: "PSF NPS", columns: psfColumns, rows: async (u, sp) => (await listPsf(u, sp)).rows },
 };

@@ -58,6 +58,10 @@ export default function HomePage() {
                     Explore modules
                   </a>
                 )}
+                <a className="btn btn-outline-light btn-lg" href="/customer-complaint">
+                  <Icon name="chat" size={18} />
+                  Customer complaint
+                </a>
               </div>
               <ul className="hero-points">
                 {heroPoints.map((p) => (

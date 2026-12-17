@@ -10,8 +10,8 @@ import { SESSION_AUDIENCE, SESSION_COOKIE } from "@/lib/app";
 
 // The employee attendance app (/staff) has its own login and session, checked on every page and action.
 const PUBLIC_PATHS = ["/login", "/forgot-password", "/auth/signout", "/staff"];
-// The public website (home page) and crawler files need no login.
-const PUBLIC_EXACT = ["/", "/robots.txt", "/sitemap.xml"];
+// The public website (home page, customer complaint page) and crawler files need no login.
+const PUBLIC_EXACT = ["/", "/customer-complaint", "/robots.txt", "/sitemap.xml"];
 
 async function hasValidSession(token: string | undefined): Promise<boolean> {
   const secret = process.env.SESSION_SECRET ?? "";

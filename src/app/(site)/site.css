@@ -1275,7 +1275,7 @@ p {
     width: 132px;
   }
   .header-demo,
-  .header-actions .btn-ghost-light {
+  .header-actions .btn-ghost-light:not(.header-complaint) {
     display: none;
   }
   .hero {
