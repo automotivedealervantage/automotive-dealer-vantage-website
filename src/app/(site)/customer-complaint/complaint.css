@@ -348,27 +348,9 @@
 .cmp-main button {
   font-family: inherit;
 }
+/* The complaint PDF is for dealer staff only (DMS); customers get a blank page from the browser's print. */
 @media print {
-  .cmp-home,
-  .cmp-choices,
-  .cmp-lead,
-  .cmp-main button,
-  .cmp-box form {
-    display: none;
-  }
   .cmp-main {
-    min-height: 0;
-    padding: 16px 0 0;
-    background: none;
-  }
-  .cmp-wrap {
-    max-width: none;
-  }
-  .cmp-card {
-    padding: 0;
-    border: 0;
-  }
-  .cmp-timeline li {
-    break-inside: avoid;
+    display: none;
   }
 }

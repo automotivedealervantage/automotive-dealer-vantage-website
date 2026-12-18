@@ -75,14 +75,6 @@ const EVENT_TITLE: Record<string, string> = {
   Closed: "You closed the complaint",
 };
 
-/** The browser's print dialog (Save as PDF); the file is named after the complaint. */
-function printTicket(ticketNo: string) {
-  const title = document.title;
-  window.addEventListener("afterprint", () => (document.title = title), { once: true });
-  document.title = ticketNo;
-  window.print();
-}
-
 function Ticket({ token, ticket: t, onChange, onBack }: { token: string; ticket: PortalTicket; onChange: (t: PortalTicket) => void; onBack: () => void }) {
   return (
     <div className="cmp-card">
@@ -125,9 +117,6 @@ function Ticket({ token, ticket: t, onChange, onBack }: { token: string; ticket:
           </li>
         ))}
       </ol>
-      <button type="button" className="btn cmp-btn" onClick={() => printTicket(t.ticketNo)}>
-        Print / Save as PDF
-      </button>
       <button type="button" className="cmp-link" onClick={onBack}>
         Track another complaint
       </button>
