@@ -462,6 +462,14 @@ a {
   aspect-ratio: 1;
   object-fit: cover;
 }
+.st-selfie video,
+.st-selfie img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 12px;
+  transform: scaleX(-1); /* like a mirror */
+}
 .st-install {
   border: 1px dashed var(--accent);
   background: var(--blue-soft);

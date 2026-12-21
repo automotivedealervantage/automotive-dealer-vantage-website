@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { ATTACHMENT_ACCEPT, MAX_ATTACHMENT_BYTES } from "@/lib/attachments";
 import { MAX_COMPLAINT_FILES, MAX_DESCRIPTION, MAX_SUBJECT, type PortalOptions, type PortalVehicle } from "@/lib/complaints";
-import { sendFile } from "@/lib/uploadFile";
+import { useFileDrop } from "@/components/useFileDrop";
+import { sendFile, shrinkImage } from "@/lib/uploadFile";
 import { complaintUploadAction, createComplaintAction, resumeVehicleAction, verifyVehicleAction, type UploadedFile } from "@/server/portal/complaints.actions";
 import { call, Facts, failed, Field, keepProof, keptProof, Loading, Problem, TIMED_OUT, val, VehicleFields, type Errors } from "./ComplaintParts";
 import { ComplaintTrack } from "./ComplaintTrack";
@@ -130,29 +131,29 @@ function ComplaintForm({ verified, onRestart, onTrack }: { verified: Verified; o
     setError("");
     const room = MAX_COMPLAINT_FILES - files.length;
     if (list.length > room) setError(`At most ${MAX_COMPLAINT_FILES} files can be attached.`);
-    for (const file of list.slice(0, room)) {
+    for (const original of list.slice(0, room)) {
+      const file = await shrinkImage(original);
       if (file.size > MAX_ATTACHMENT_BYTES) {
         setError(`${file.name} is larger than 10 MB.`);
         continue;
       }
       setUploading(`${file.name} 0%`);
-      const r = await call(() => complaintUploadAction(token, requestId));
+      const r = await call(() => complaintUploadAction(token, requestId, file.name, file.size));
       if (failed(r)) {
         setError(r.error);
         break;
       }
-      const body = new FormData();
-      for (const [k, v] of Object.entries(r.ticket.fields)) body.set(k, v);
-      body.set("file", file);
       try {
-        const { public_id, version, signature, resource_type, format, bytes } = await sendFile(r.ticket.url, body, (p) => setUploading(`${file.name} ${p}%`));
-        setFiles((prev) => [...prev, { name: file.name, result: { public_id, version, signature, resource_type, format, bytes } }]);
+        await sendFile(r.ticket, file, (p) => setUploading(`${file.name} ${p}%`));
+        setFiles((prev) => [...prev, { name: file.name, path: r.ticket.path }]);
       } catch {
         setError(`${file.name} could not be uploaded. Only photos (JPG, PNG, WEBP, HEIC) and PDF files are allowed.`);
       }
     }
     setUploading("");
   }
+
+  const drop = useFileDrop(addFiles, !uploads || !!uploading || pending || !!ticketNo || files.length >= MAX_COMPLAINT_FILES);
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -257,34 +258,36 @@ function ComplaintForm({ verified, onRestart, onTrack }: { verified: Verified; o
           <textarea id="description" name="description" required rows={5} maxLength={MAX_DESCRIPTION} placeholder="What happened, and since when?" />
         </Field>
         {uploads && (
-          <Field id="files" label="Photos or documents (optional)" hint={`Up to ${MAX_COMPLAINT_FILES} files, 10 MB each. JPG, PNG, WEBP, HEIC or PDF.`}>
-            <input
-              id="files"
-              type="file"
-              multiple
-              accept={ATTACHMENT_ACCEPT}
-              disabled={!!uploading || pending || files.length >= MAX_COMPLAINT_FILES}
-              aria-describedby="files-msg"
-              onChange={(e) => {
-                const chosen = Array.from(e.currentTarget.files ?? []);
-                e.currentTarget.value = "";
-                void addFiles(chosen);
-              }}
-            />
-            {uploading && <small role="status">Uploading {uploading}</small>}
-            {files.length > 0 && (
-              <ul className="cmp-files">
-                {files.map((f, i) => (
-                  <li key={i}>
-                    <span>{f.name}</span>
-                    <button type="button" className="cmp-link" disabled={pending} onClick={() => setFiles((prev) => prev.filter((_, n) => n !== i))} aria-label={`Remove ${f.name}`}>
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Field>
+          <div {...drop.area} className={`cmp-drop${drop.over ? " is-over" : ""}`}>
+            <Field id="files" label="Photos or documents (optional)" hint={`Choose, drag here, or paste with Ctrl + V. Up to ${MAX_COMPLAINT_FILES} files, 10 MB each. JPG, PNG, WEBP, HEIC or PDF.`}>
+              <input
+                id="files"
+                type="file"
+                multiple
+                accept={ATTACHMENT_ACCEPT}
+                disabled={!!uploading || pending || files.length >= MAX_COMPLAINT_FILES}
+                aria-describedby="files-msg"
+                onChange={(e) => {
+                  const chosen = Array.from(e.currentTarget.files ?? []);
+                  e.currentTarget.value = "";
+                  void addFiles(chosen);
+                }}
+              />
+              {uploading && <small role="status">Uploading {uploading}</small>}
+              {files.length > 0 && (
+                <ul className="cmp-files">
+                  {files.map((f, i) => (
+                    <li key={i}>
+                      <span>{f.name}</span>
+                      <button type="button" className="cmp-link" disabled={pending} onClick={() => setFiles((prev) => prev.filter((_, n) => n !== i))} aria-label={`Remove ${f.name}`}>
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Field>
+          </div>
         )}
         <Problem text={error} />
         <button className="btn btn-primary btn-lg cmp-submit" disabled={pending || !!uploading || !!ticketNo}>

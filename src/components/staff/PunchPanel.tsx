@@ -5,8 +5,9 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { readQrCode, type GpsReading } from "@/lib/attendance";
 import type { PunchResult } from "@/server/employee/actions";
 import { Icon } from "@/components/Icon";
+import { SelfieCamera } from "./SelfieCamera";
 
-type Punch = (kind: "in" | "out", input: { gps: GpsReading | null; qr?: string }) => Promise<PunchResult>;
+type Punch = (kind: "in" | "out", input: { gps: GpsReading | null; qr?: string; selfie: string }) => Promise<PunchResult>;
 
 type Problem = "denied" | "unavailable";
 
@@ -158,7 +159,8 @@ export function PunchPanel({ punch, canIn, canOut, mustLocate, needQr, scannedQr
     // the code is used once: it must not come back when the page is reloaded
     if (scannedQr) window.history.replaceState(null, "", "/staff");
   }, [scannedQr]);
-  const [scan, setScan] = useState<{ kind: "in" | "out"; gps: GpsReading | null } | null>(null);
+  const [scan, setScan] = useState<{ kind: "in" | "out"; gps: GpsReading | null; selfie: string } | null>(null);
+  const [camera, setCamera] = useState<{ kind: "in" | "out"; gps: GpsReading | null } | null>(null);
   const [confirmOut, setConfirmOut] = useState(false);
   const [noPlace, setNoPlace] = useState<{ kind: "in" | "out"; why: Problem } | null>(null);
   const [online, setOnline] = useState(true);
@@ -174,10 +176,10 @@ export function PunchPanel({ punch, canIn, canOut, mustLocate, needQr, scannedQr
     };
   }, []);
 
-  function send(kind: "in" | "out", gps: GpsReading | null, qr?: string) {
+  function send(kind: "in" | "out", gps: GpsReading | null, selfie: string, qr?: string) {
     start(async () => {
       try {
-        const res = await punch(kind, { gps, qr });
+        const res = await punch(kind, { gps, qr, selfie });
         setResult({ ...res, kind });
         if (res.ok) router.refresh();
       } catch {
@@ -189,12 +191,12 @@ export function PunchPanel({ punch, canIn, canOut, mustLocate, needQr, scannedQr
     });
   }
 
-  function next(kind: "in" | "out", gps: GpsReading | null) {
+  function next(kind: "in" | "out", gps: GpsReading | null, selfie: string) {
     if (needQr && ready) {
       setReady("");
-      send(kind, gps, ready);
-    } else if (needQr) setScan({ kind, gps });
-    else send(kind, gps);
+      send(kind, gps, selfie, ready);
+    } else if (needQr) setScan({ kind, gps, selfie });
+    else send(kind, gps, selfie);
   }
 
   async function go(kind: "in" | "out") {
@@ -211,7 +213,7 @@ export function PunchPanel({ punch, canIn, canOut, mustLocate, needQr, scannedQr
       setNoPlace({ kind, why: gps });
       return;
     }
-    next(kind, gps);
+    setCamera({ kind, gps });
   }
 
   const working = pending || busy !== "";
@@ -268,7 +270,7 @@ export function PunchPanel({ punch, canIn, canOut, mustLocate, needQr, scannedQr
                     const { kind } = noPlace;
                     setNoPlace(null);
                     setBusy(kind);
-                    next(kind, null);
+                    setCamera({ kind, gps: null });
                   }}
                 >
                   Punch {noPlace.kind} without location
@@ -281,12 +283,25 @@ export function PunchPanel({ punch, canIn, canOut, mustLocate, needQr, scannedQr
           </div>
         </div>
       )}
+      {camera && (
+        <SelfieCamera
+          kind={camera.kind}
+          onPhoto={(jpeg) => {
+            setCamera(null);
+            next(camera.kind, camera.gps, jpeg);
+          }}
+          onCancel={() => {
+            setCamera(null);
+            setBusy("");
+          }}
+        />
+      )}
       {scan && (
         <QrScanner
           onCode={(code) => {
             const s = scan;
             setScan(null);
-            send(s.kind, s.gps, code);
+            send(s.kind, s.gps, s.selfie, code);
           }}
           onCancel={() => {
             setScan(null);

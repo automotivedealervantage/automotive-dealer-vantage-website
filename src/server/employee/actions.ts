@@ -10,6 +10,7 @@ import { normalizeCode } from "@/lib/format";
 import type { EmployeeAttendance } from "@/lib/types";
 import { hashPassword, passwordProblem, verifyPassword } from "@/server/auth/password";
 import { attendanceRecordId, branchAttendance, checkQr, writeAttendanceAudit } from "@/server/modules/attendance";
+import { readJpeg, removeFile, savePhoto } from "@/server/storage";
 import { getStore } from "@/server/store";
 import { isQuotaError, QUOTA_MESSAGE } from "@/server/store/quota";
 import { validRootId } from "@/server/store/paths";
@@ -17,6 +18,8 @@ import { findAccount } from "@/server/auth/accounts";
 import { loginBranch } from "@/server/auth/manager";
 import { createEmployeeSession, deleteEmployeeSession, getEmployee } from "./session";
 
+const SELFIE_MAX_BYTES = 400 * 1024;
+const SELFIE_NOTE = "Selfie to verify";
 const MAX_ATTEMPTS = 4;
 const LOCK_MINUTES = 15;
 const GENERIC = "Invalid Employee Code / Employee ID, branch or password.";
@@ -127,6 +130,8 @@ export interface PunchInput {
   gps: GpsReading | null;
   /** branch QR code scanned or typed */
   qr?: string;
+  /** live selfie from the front camera (JPEG data URL): no punch without it */
+  selfie: string;
 }
 
 export interface PunchResult extends ActionState {
@@ -158,6 +163,8 @@ export async function punchAction(kind: "in" | "out", input: PunchInput): Promis
   if (kind !== "in" && kind !== "out") return { error: "Unknown action." };
   const { employee, branch } = ctx;
   const settings = await branchAttendance(branch.id);
+  const photo = readJpeg(input?.selfie, SELFIE_MAX_BYTES);
+  if (!photo) return { error: "A live selfie is needed for every punch. Take the selfie and try again." };
   const now = new Date();
   const at = now.toISOString();
   const date = todayIST(now);
@@ -191,6 +198,15 @@ export async function punchAction(kind: "in" | "out", input: PunchInput): Promis
   const actor = `${employee.employeeCode} (employee app)`;
   const id = attendanceRecordId(branch.id, employee.id, date);
   const store = getStore();
+  const notes = (old = "") => [...new Set([...old.split(" · "), note, SELFIE_NOTE])].filter(Boolean).join(" · ");
+  const checking = "Your manager will verify your selfie.";
+  let selfie: string;
+  try {
+    selfie = await savePhoto(["adv", employee.dealerId, employee.branchId, "attendance", date.slice(0, 7), date].join("/"), `${employee.employeeCode.replace(/[^A-Za-z0-9]/g, "")}-${kind}`, photo);
+  } catch (e) {
+    console.error("Selfie not saved", e);
+    return { error: "Your selfie could not be saved, so the punch was NOT saved. Try again in a minute, or ask your manager for a manual entry." };
+  }
 
   const result = await store.transaction(async (tx): Promise<PunchResult> => {
     const rec = await tx.get("attendance", id);
@@ -212,13 +228,14 @@ export async function punchAction(kind: "in" | "out", input: PunchInput): Promis
         durationMin: null,
         gpsIn: gps,
         gpsOut: null,
+        selfieIn: selfie,
         qrIn: settings.qrEnabled ? true : null,
         qrOut: null,
         qrInCode: qrCode ?? "",
         status: null,
         source: "EMPLOYEE_PWA",
-        approval: review ? "Pending" : "Approved",
-        reviewNote: note,
+        approval: "Pending",
+        reviewNote: notes(),
         reason: "",
         enteredBy: actor,
         enteredAt: at,
@@ -228,7 +245,7 @@ export async function punchAction(kind: "in" | "out", input: PunchInput): Promis
         pendingChange: null,
       });
       await writeAttendanceAudit(tx, created, { action: "punch_in", before: null, after: created, actor });
-      return { ok: true, review, message: `Punched in at ${istTime(at)}. ${review ? reviewText : where}` };
+      return { ok: true, review, message: `Punched in at ${istTime(at)}. ${review ? reviewText : where} ${checking}` };
     }
     if (!rec || !rec.punchInAt || rec.source !== "EMPLOYEE_PWA" || rec.approval === "Rejected") return { error: "No punch in found for today, so punch out is not possible. Ask your manager to correct your attendance." };
     if (rec.punchOutAt) return { error: `You already punched out today at ${istTime(rec.punchOutAt)}.` };
@@ -237,14 +254,19 @@ export async function punchAction(kind: "in" | "out", input: PunchInput): Promis
       punchOutAt: at,
       durationMin: minutesBetween(rec.punchInAt, at),
       gpsOut: gps,
+      selfieOut: selfie,
       qrOut: settings.qrEnabled ? true : null,
       status: "Present",
-      approval: rec.approval === "Pending" || review ? "Pending" : "Approved",
-      reviewNote: [rec.reviewNote, note].filter(Boolean).join(" · "),
+      approval: "Pending",
+      reviewNote: notes(rec.approval === "Pending" ? rec.reviewNote : ""),
     });
     await writeAttendanceAudit(tx, updated, { action: "punch_out", before: rec, after: updated, actor });
-    return { ok: true, review, message: `Punched out at ${istTime(at)}. ${review ? reviewText : `${where} ${updated.approval === "Pending" ? "Your punch in is still waiting for your manager's review." : "Attendance saved as Present."}`}` };
+    return { ok: true, review, message: `Punched out at ${istTime(at)}. ${review ? reviewText : where} ${checking}` };
+  }).catch(async (e) => {
+    await removeFile(selfie);
+    throw e;
   });
+  if (!result.ok) await removeFile(selfie); // refused: no photo without a punch
   if (result.ok) revalidatePath("/staff", "layout");
   return result;
 }

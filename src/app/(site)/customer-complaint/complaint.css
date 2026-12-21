@@ -189,6 +189,15 @@
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+.cmp-drop {
+  padding: 14px;
+  border: 1.5px dashed var(--line);
+  border-radius: 12px;
+}
+.cmp-drop.is-over {
+  border-color: currentColor;
+  background: rgba(37, 99, 235, 0.08);
+}
 .cmp-files {
   display: grid;
   gap: 4px;

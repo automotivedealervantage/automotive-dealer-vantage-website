@@ -1,13 +1,12 @@
 "use server";
 
-import { ATTACHMENT_FORMATS, MAX_ATTACHMENT_BYTES } from "@/lib/attachments";
 import { CENTRAL, MAX_COMPLAINT_FILES, MAX_DESCRIPTION, MAX_MESSAGE, MAX_SUBJECT, openGroups, SATISFACTION, startClock, type PortalOptions, type PortalTicket, type PortalVehicle } from "@/lib/complaints";
 import { todayIST } from "@/lib/dates";
 import type { Attachment, Complaint, WorkClock } from "@/lib/types";
-import { cloudinaryReady, uploadTicket, verifyUpload, type UploadTicket } from "@/server/cloudinary";
 import { RuleError } from "@/server/common";
 import { addComplaintEvent, complaintEntity, complaintMasters, workClock } from "@/server/modules/complaints";
 import { allBranchIds } from "@/server/modules/vehicleChecks";
+import { confirmUpload, storageReady, uploadTicket, type UploadTicket } from "@/server/storage";
 import { getStore, type DataStore } from "@/server/store";
 import { branchRecordId, newKey } from "@/server/store/paths";
 import { matchTicket, matchVehicle, portalOptions, provenTicketId, provenVehicle, publicTicket, publicVehicle, uploadFolder } from "./complaints";
@@ -27,6 +26,7 @@ async function safely<T extends object>(fn: () => Promise<T | Failed>): Promise<
 }
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const WRONG_FILE = "Only photos (JPG, PNG, WEBP, HEIC) and PDF files up to 10 MB can be attached.";
 const REQUEST_ID = /^[A-Za-z0-9-]{20,60}$/;
 
 async function auditCustomer(tx: DataStore, c: Complaint, action: string, summary: string) {
@@ -40,55 +40,44 @@ export async function resumeVehicleAction(token: string): Promise<{ found: { veh
       if (e instanceof RuleError) return null;
       throw e;
     });
-    return { found: v && { vehicle: publicVehicle(v), options: await portalOptions(), uploads: cloudinaryReady() } };
+    return { found: v && { vehicle: publicVehicle(v), options: await portalOptions(), uploads: storageReady() } };
   });
 }
 
 export async function verifyVehicleAction(input: { mobile: string; registrationNo: string; frameNo: string }): Promise<{ token: string; vehicle: PortalVehicle; options: PortalOptions; uploads: boolean } | Failed> {
   return safely(async () => {
     const r = await matchVehicle(str(input?.mobile), str(input?.registrationNo), str(input?.frameNo));
-    return { ...r, options: await portalOptions(), uploads: cloudinaryReady() };
+    return { ...r, options: await portalOptions(), uploads: storageReady() };
   });
 }
 
 /** Permission to upload ONE file into the folder of this form. */
-export async function complaintUploadAction(token: string, requestId: string): Promise<{ ticket: UploadTicket } | Failed> {
+export async function complaintUploadAction(token: string, requestId: string, name: string, bytes: number): Promise<{ ticket: UploadTicket } | Failed> {
   return safely(async () => {
     const v = await provenVehicle(token);
-    if (!REQUEST_ID.test(str(requestId)) || !cloudinaryReady()) throw new RuleError("Files cannot be uploaded right now. You can send the complaint without them.");
-    return { ticket: uploadTicket(uploadFolder(v, requestId)) };
+    if (!REQUEST_ID.test(str(requestId)) || !storageReady()) throw new RuleError("Files cannot be uploaded right now. You can send the complaint without them.");
+    const ticket = await uploadTicket(uploadFolder(v, requestId), str(name), Number(bytes));
+    if (!ticket) throw new RuleError(WRONG_FILE);
+    return { ticket };
   });
 }
 
 export interface UploadedFile {
   name: string;
-  result: { public_id?: unknown; version?: unknown; signature?: unknown; resource_type?: unknown; format?: unknown; bytes?: unknown };
+  path: string;
 }
 
-/** Only files that Cloudinary confirms were uploaded into this form's own folder. */
-function checkedFiles(files: UploadedFile[], folder: string, uploadedBy: string): Attachment[] {
+/** Only files that were really uploaded into this form's own folder. */
+async function checkedFiles(files: UploadedFile[], folder: string, uploadedBy: string): Promise<Attachment[]> {
   const list = Array.isArray(files) ? files : [];
   if (list.length > MAX_COMPLAINT_FILES) throw new RuleError(`At most ${MAX_COMPLAINT_FILES} files can be attached.`);
-  return list.map((f) => {
-    const r = f?.result ?? {};
-    const publicId = str(r.public_id, 300);
-    const version = Number(r.version);
-    const format = str(r.format || String(f?.name ?? "").split(".").pop(), 10).toLowerCase();
-    const bytes = Number(r.bytes) || 0;
-    if (!publicId.startsWith(`${folder}/`) || !Number.isInteger(version) || !verifyUpload(publicId, version, str(r.signature))) throw new RuleError("A file could not be verified. Remove it and attach it again.");
-    if (!ATTACHMENT_FORMATS.includes(format) || bytes > MAX_ATTACHMENT_BYTES) throw new RuleError("Only photos (JPG, PNG, WEBP, HEIC) and PDF files up to 10 MB can be attached.");
-    return {
-      id: newKey(),
-      publicId,
-      resourceType: r.resource_type === "raw" || r.resource_type === "video" ? r.resource_type : "image",
-      format,
-      version,
-      bytes,
-      name: (str(f.name, 120) || "file").replace(/[\\/]/g, "_"),
-      uploadedBy,
-      uploadedAt: new Date().toISOString(),
-    };
-  });
+  return Promise.all(
+    list.map(async (f) => {
+      const stored = await confirmUpload(folder, str(f?.path, 300));
+      if (!stored) throw new RuleError("A file could not be verified. Remove it and attach it again.");
+      return { id: newKey(), ...stored, name: (str(f.name, 120) || "file").replace(/[\\/]/g, "_"), uploadedBy, uploadedAt: new Date().toISOString() };
+    }),
+  );
 }
 
 export interface ComplaintInput {
@@ -126,7 +115,7 @@ export async function createComplaintAction(token: string, input: ComplaintInput
     if (!description) fieldErrors.description = "Describe the problem.";
     else if (description.length > MAX_DESCRIPTION) fieldErrors.description = `At most ${MAX_DESCRIPTION} characters.`;
     if (Object.keys(fieldErrors).length || !dealer || !branch || !group || !type) return { error: "Please check the highlighted fields.", fieldErrors };
-    const attachments = checkedFiles(input.files, uploadFolder(v, requestId), v.customerName);
+    const attachments = await checkedFiles(input.files, uploadFolder(v, requestId), v.customerName);
 
     const id = branchRecordId(branchId, "complaint", requestId);
     // same vehicle, group and type anywhere in the DMS: the earlier complaints are linked, nothing is blocked

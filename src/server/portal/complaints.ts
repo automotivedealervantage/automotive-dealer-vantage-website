@@ -180,7 +180,7 @@ export async function portalOptions(): Promise<PortalOptions> {
   };
 }
 
-/** Cloudinary folder of the files chosen in one form (the complaint does not exist yet). */
+/** Storage folder of the files chosen in one form (the complaint does not exist yet). */
 export const uploadFolder = (v: MatchedVehicle, requestId: string) => `adv/customer-complaints/${hash(`${v.id}|${requestId}`)}`;
 
 // ---------------------------------------------------------------------------

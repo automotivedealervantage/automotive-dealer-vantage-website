@@ -101,6 +101,13 @@ export default async function StaffHomePage({ searchParams }: { searchParams: Pr
         <PunchPanel punch={punchAction} canIn={canIn} canOut={canOut} mustLocate={settings.geofenceEnabled && settings.outsidePolicy === "reject"} needQr={settings.qrEnabled} scannedQr={canIn || canOut ? readQrCode(typeof sp.qr === "string" ? sp.qr : "") : ""} worked={formatMinutes(worked)} />
         <div className="st-checks">
           <div>
+            <Icon name="users" size={18} />
+            <span>
+              <b>Selfie</b>
+              Live photo from the front camera at each punch; your manager verifies it
+            </span>
+          </div>
+          <div>
             <Icon name="pin" size={18} />
             <span>
               <b>Location</b>
