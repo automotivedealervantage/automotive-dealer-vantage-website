@@ -126,10 +126,10 @@ export default async function StaffHomePage({ searchParams }: { searchParams: Pr
           Server time (IST) is used for every punch. Forgot to punch? Ask your manager for a manual entry.
         </p>
       </section>
+      <InstallApp />
       <PhoneAlerts shiftStart={settings.shiftStart ?? ""} shiftEnd={settings.shiftEnd ?? ""} graceMin={settings.graceMin ?? 0} />
       <StaffAlerts alerts={alerts} />
       <StaffWeek days={week} />
-      <InstallApp />
     </StaffShell>
   );
 }
