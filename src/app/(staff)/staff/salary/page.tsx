@@ -16,7 +16,7 @@ export default async function StaffSalaryPage() {
       <section className="st-card">
         <h2>My Salary</h2>
         <p className="st-muted" style={{ marginTop: 0 }}>
-          Monthly salary {ctx.employee.salary != null ? money(ctx.employee.salary) : "not set"} · per day salary = monthly salary ÷ actual working days (weekly offs are paid and not counted); a full-day absence or leave deducts one day, a half day half a day.
+          Monthly salary {ctx.employee.salary != null ? money(ctx.employee.salary) : "not set"} · per day salary = monthly salary ÷ actual working days (weekly offs are paid and not counted); a full-day absence or leave deducts one day, a half day half a day. Work on a weekly off and incentives are added; advances of the month are taken off.
         </p>
         {slips.length === 0 ? (
           <p className="st-muted">No salary slip yet. A slip appears here after the month&apos;s payroll is finalised.</p>
