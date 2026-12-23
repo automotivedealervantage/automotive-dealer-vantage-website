@@ -10,8 +10,9 @@ import type { EmployeeContext } from "@/server/employee/session";
 
 const TABS = [
   { key: "home", href: "/staff", label: "Home", icon: "dashboard" },
+  { key: "tasks", href: "/staff/tasks", label: "Tasks", icon: "clipboard" },
   { key: "attendance", href: "/staff/attendance", label: "Attendance", icon: "calendar" },
-  { key: "salary", href: "/staff/salary", label: "Salary slip", icon: "rupee" },
+  { key: "salary", href: "/staff/salary", label: "Salary", icon: "rupee" },
   { key: "profile", href: "/staff/profile", label: "Profile", icon: "user" },
 ] as const;
 
@@ -23,14 +24,18 @@ export async function StaffShell({ ctx, active, deadlines, children }: { ctx: Em
     <div className="st-app">
       <PunchReminder employeeId={ctx.employee.id} date={date} inBy={due.in} outBy={due.out} serverNow={new Date().toISOString()} />
       <header className="st-top">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/staff/icon-192.png" alt="" />
+        <span className="st-avatar" aria-hidden="true">
+          {ctx.employee.name
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((w) => w[0])
+            .join("")
+            .toUpperCase()}
+        </span>
         <div className="st-top-title">
-          <strong>
-            {ctx.employee.name} ({ctx.employee.employeeCode})
-          </strong>
+          <strong>{ctx.employee.name}</strong>
           <span>
-            {ctx.branch.name} · {ctx.dealer.name}
+            {ctx.employee.employeeCode} · {ctx.branch.name} · {ctx.dealer.name}
           </span>
         </div>
       </header>

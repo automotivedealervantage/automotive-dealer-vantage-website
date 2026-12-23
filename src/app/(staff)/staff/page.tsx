@@ -5,8 +5,8 @@ import { InstallApp } from "@/components/staff/InstallApp";
 import { LiveClock } from "@/components/staff/LiveClock";
 import { PhoneAlerts } from "@/components/staff/PunchReminder";
 import { PunchPanel } from "@/components/staff/PunchPanel";
-import { StaffAlerts } from "@/components/staff/StaffAlerts";
 import { StaffShell } from "@/components/staff/StaffShell";
+import { StaffTasks } from "@/components/staff/StaffTasks";
 import { attendanceSettingsOf, attendanceState, formatMinutes, isWeeklyOff, istTime, minutesBetween, prevMonth, punchDeadlines, readQrCode, sourceLabel, timingFlags } from "@/lib/attendance";
 import { addDays, formatDate, todayIST } from "@/lib/dates";
 import { StaffWeek } from "@/components/staff/StaffWeek";
@@ -15,7 +15,7 @@ import { ownMonth, punchPlace, toneOf } from "@/server/employee/data";
 import { requireEmployee } from "@/server/employee/session";
 import { attendanceRecordId } from "@/server/modules/attendance";
 import { runAlertRemindersQuietly } from "@/server/modules/vehicleAlerts";
-import { employeeAlerts } from "@/server/employee/alerts";
+import { taskCounts } from "@/server/employee/tasks";
 import { getStore } from "@/server/store";
 
 export const metadata: Metadata = { title: "Home" };
@@ -29,7 +29,7 @@ export default async function StaffHomePage({ searchParams }: { searchParams: Pr
   const weekStart = addDays(today, -6);
   const [thisMonth, lastMonth] = await Promise.all([ownMonth(ctx, today.slice(0, 7)), weekStart.slice(0, 7) < today.slice(0, 7) ? ownMonth(ctx, prevMonth(today.slice(0, 7))) : null]);
   const week = [...thisMonth.lines, ...(lastMonth?.lines ?? [])].filter((l) => l.date >= weekStart).reverse();
-  const [rec, alerts] = await Promise.all([getStore().get("attendance", attendanceRecordId(ctx.branch.id, ctx.employee.id, today)), employeeAlerts(ctx.employee)]);
+  const [rec, counts] = await Promise.all([getStore().get("attendance", attendanceRecordId(ctx.branch.id, ctx.employee.id, today)), taskCounts(ctx)]);
   const settings = attendanceSettingsOf(ctx.branch);
   let state = attendanceState(rec, { today, date: today });
   if (!rec && isWeeklyOff(settings.weeklyOff, today)) state = "Weekly Off";
@@ -99,36 +99,39 @@ export default async function StaffHomePage({ searchParams }: { searchParams: Pr
         )}
         {rec?.approval === "Rejected" && <div className="st-msg err">Today&apos;s attendance was rejected: {rec.rejectReason}. Talk to your manager.</div>}
         <PunchPanel punch={punchAction} canIn={canIn} canOut={canOut} mustLocate={settings.geofenceEnabled && settings.outsidePolicy === "reject"} needQr={settings.qrEnabled} scannedQr={canIn || canOut ? readQrCode(typeof sp.qr === "string" ? sp.qr : "") : ""} worked={formatMinutes(worked)} />
-        <div className="st-checks">
-          <div>
-            <Icon name="users" size={18} />
-            <span>
-              <b>Selfie</b>
-              Live photo from the front camera at each punch; your manager verifies it
-            </span>
+        <details className="st-legend">
+          <summary>How a punch works</summary>
+          <div className="st-checks">
+            <div>
+              <Icon name="users" size={18} />
+              <span>
+                <b>Selfie</b>
+                Live photo from the front camera at each punch; your manager verifies it
+              </span>
+            </div>
+            <div>
+              <Icon name="pin" size={18} />
+              <span>
+                <b>Location</b>
+                {settings.geofenceEnabled ? `Saved at each punch; must be within ${settings.radiusM} m of the branch` : "Saved at each punch, never in between"}
+              </span>
+            </div>
+            <div>
+              <Icon name="grid" size={18} />
+              <span>
+                <b>Branch QR</b>
+                {settings.qrEnabled ? "Scan the code on the branch screen" : "Not needed for this branch"}
+              </span>
+            </div>
           </div>
-          <div>
-            <Icon name="pin" size={18} />
-            <span>
-              <b>Location</b>
-              {settings.geofenceEnabled ? `Saved at each punch; must be within ${settings.radiusM} m of the branch` : "Saved at each punch, never in between"}
-            </span>
-          </div>
-          <div>
-            <Icon name="grid" size={18} />
-            <span>
-              <b>Branch QR</b>
-              {settings.qrEnabled ? "Scan the code on the branch screen" : "Not needed for this branch"}
-            </span>
-          </div>
-        </div>
-        <p className="st-muted" style={{ margin: "12px 0 0" }}>
-          Server time (IST) is used for every punch. Forgot to punch? Ask your manager for a manual entry.
-        </p>
+          <p className="st-muted" style={{ margin: "12px 0 0" }}>
+            Server time (IST) is used for every punch. Forgot to punch? Ask your manager for a manual entry.
+          </p>
+        </details>
       </section>
       <InstallApp />
+      <StaffTasks counts={counts} />
       <PhoneAlerts shiftStart={settings.shiftStart ?? ""} shiftEnd={settings.shiftEnd ?? ""} graceMin={settings.graceMin ?? 0} />
-      <StaffAlerts alerts={alerts} />
       <StaffWeek days={week} />
     </StaffShell>
   );

@@ -38,7 +38,7 @@ export function InstallApp() {
   if (installed) return null;
   return (
     <div className="st-card st-install">
-      <h2 style={{ fontSize: 15, marginBottom: 6 }}>Install the attendance app</h2>
+      <h2 style={{ fontSize: 15, marginBottom: 6 }}>Install the app on your phone</h2>
       {prompt ? (
         <button
           type="button"
