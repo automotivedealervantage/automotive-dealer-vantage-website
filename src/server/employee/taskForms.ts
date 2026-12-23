@@ -2,16 +2,8 @@ import "server-only";
 import type { FieldDef } from "@/lib/forms";
 import { PSF_SATISFACTION, PSF_STATUSES } from "@/lib/psf";
 import { CALL_STATUSES, CUSTOMER_RESPONSES, FOLLOW_UP_MODES } from "@/lib/rules";
-import type { JobCard } from "@/lib/types";
 
 /** Fields of the task actions in the employee app. */
-
-/** Closing a job card: only the invoice details the DMS does not have yet. */
-export const closeJobFields = (j: Pick<JobCard, "invoiceNo" | "invoiceDate" | "invoiceValue">): FieldDef[] => [
-  ...(j.invoiceNo ? [] : [{ name: "invoiceNo", label: "Invoice no.", required: true, uppercase: true, maxLength: 40 }]),
-  ...(j.invoiceDate ? [] : [{ name: "invoiceDate", label: "Invoice date", type: "date" as const, required: true, notFuture: true }]),
-  ...(j.invoiceValue != null ? [] : [{ name: "invoiceValue", label: "Invoice value (₹)", type: "money" as const, required: true, hint: "0 if nothing was charged." }]),
-];
 
 const CONNECTED = { field: "callStatus", in: ["Connected"] };
 

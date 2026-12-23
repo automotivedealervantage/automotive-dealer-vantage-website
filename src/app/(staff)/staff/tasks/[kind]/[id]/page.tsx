@@ -5,9 +5,8 @@ import { Icon } from "@/components/Icon";
 import { StaffShell } from "@/components/staff/StaffShell";
 import { TaskActions, type TaskAction } from "@/components/staff/TaskActions";
 import { formatTimestamp } from "@/lib/dates";
-import { money } from "@/lib/format";
 import { requireEmployee } from "@/server/employee/session";
-import { callFields, closeJobFields, PSF_FIELDS } from "@/server/employee/taskForms";
+import { callFields, PSF_FIELDS } from "@/server/employee/taskForms";
 import { loadTask, TASK_KINDS, TASK_LABELS, type TaskRecord } from "@/server/employee/tasks";
 import {
   alertNoteTaskAction,
@@ -29,10 +28,9 @@ function actionsOf(t: TaskRecord, id: string): TaskAction[] {
   if (t.kind === "jobs") {
     const j = t.job;
     if (j.status === "Closed" || j.status === "Cancelled") return [];
-    const invoiced = j.invoiceNo ? ` Invoice ${j.invoiceNo}${j.invoiceValue != null ? `, ${money(j.invoiceValue)}` : ""}.` : "";
     return [
       ...(j.jobCompletedDate ? [] : [{ key: "complete", label: "Job complete", icon: "check" as const, text: "The work on this vehicle is finished.", submit: "Mark complete", run: completeJobAction.bind(null, id) }]),
-      { key: "close", label: "Close job card", icon: "car", tone: "green", text: `Close it when the vehicle is delivered to the customer. A closed job card cannot be changed.${invoiced}`, submit: "Close & deliver", fields: closeJobFields(j), run: closeJobAction.bind(null, id) },
+      { key: "close", label: "Close job card", icon: "car", tone: "green", text: "Close it when the vehicle is delivered to the customer. A closed job card cannot be changed.", submit: "Close & deliver", run: closeJobAction.bind(null, id) },
       { key: "note", label: "Add note", icon: "edit", tone: "ghost", text: "Your branch sees it on the job card.", submit: "Save note", fields: [{ name: "note", label: "Note", type: "textarea", required: true, maxLength: 1000 }], run: jobNoteAction.bind(null, id) },
     ];
   }

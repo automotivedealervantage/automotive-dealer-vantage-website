@@ -1,6 +1,5 @@
 import "server-only";
 import { formatDate, formatTimestamp, todayIST } from "@/lib/dates";
-import { money } from "@/lib/format";
 import type { SessionUser } from "@/lib/permissions";
 import { serviceLabel, serviceStatus } from "@/lib/rules";
 import type { Complaint, JobCard, PsfRecord, ServiceCall } from "@/lib/types";
@@ -177,10 +176,6 @@ export async function loadTask(ctx: EmployeeContext, kind: TaskKind, id: string)
           ["Service advisor", j.serviceAdvisor],
           ["Technician", j.technician ?? ""],
           ["Remarks", j.remarks],
-          ["Invoice no.", j.invoiceNo ?? ""],
-          ["Invoice date", date(j.invoiceDate)],
-          ["Invoice value", j.invoiceValue != null ? money(j.invoiceValue) : ""],
-          ["Delivered on", date(j.closedDate)],
         ],
         history: (j.workNotes ?? []).map((n) => ({ what: "Note", ...n })).reverse(),
       },

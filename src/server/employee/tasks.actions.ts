@@ -6,14 +6,13 @@ import type { JobCard } from "@/lib/types";
 import { jobCardStatus } from "@/lib/wpr";
 import { alertGate } from "@/server/alertGate";
 import { audit } from "@/server/audit";
-import { fail, guarded, parseForm, RuleError } from "@/server/common";
+import { fail, guarded, RuleError } from "@/server/common";
 import { addMessage, resolveComplaint, startComplaint, text } from "@/server/modules/complaintWork";
 import { progress, saveJobCard } from "@/server/modules/jobCardWork";
 import { savePsf } from "@/server/modules/psfWork";
 import { logCall } from "@/server/modules/serviceCallWork";
 import { addAlertEvent } from "@/server/modules/vehicleAlerts";
 import { getStore, type DataStore } from "@/server/store";
-import { closeJobFields } from "./taskForms";
 import { getEmployee, type EmployeeContext } from "./session";
 import { actorOf, loadTask, ownsJob } from "./tasks";
 
@@ -42,22 +41,12 @@ async function moveJob(id: string, formData: FormData, workStatus: "Job Complete
     const user = actorOf(ctx);
     const before = await openJob(ctx, id);
     if (workStatus === "Job Complete" && before.jobCompletedDate) throw new RuleError("The job is already marked complete.");
-    let typed: Record<string, string> = {};
-    if (workStatus === "Closed") {
-      const parsed = parseForm([{ fields: closeJobFields(before) }], formData);
-      if ("state" in parsed) return parsed.state;
-      typed = parsed.values;
-    }
     const workOf = (j: JobCard) => {
-      // an invoice already entered in the DMS stays as it is
-      const saved = { invoiceNo: j.invoiceNo ?? "", invoiceDate: j.invoiceDate ?? "", invoiceValue: j.invoiceValue != null ? String(j.invoiceValue) : "" };
-      const pick = (k: keyof typeof saved) => saved[k] || typed[k] || "";
-      const work = progress({ workStatus, invoiceNo: pick("invoiceNo"), invoiceDate: pick("invoiceDate"), invoiceValue: pick("invoiceValue") }, j.jobCardDate, j.technician ?? "", j);
+      const work = progress({ workStatus }, j.technician ?? "", j);
       if (work.errors.technicianId) throw new RuleError("No technician is assigned to this job card. Ask your branch to assign one first.");
       return work;
     };
-    const first = workOf(before);
-    if (Object.keys(first.errors).length) return fail(first.errors);
+    workOf(before);
     const gate = await alertGate(user, formData, { dealerId: before.dealerId, refs: [before], module: "Job Card", action: "Edit" });
     if (gate.block) return { alertGate: gate.block };
     return gate.commit(
@@ -65,8 +54,7 @@ async function moveJob(id: string, formData: FormData, workStatus: "Job Complete
         getStore().transaction(async (tx): Promise<ActionState> => {
           const j = await openJob(ctx, id, tx);
           const work = workOf(j);
-          if (Object.keys(work.errors).length) return fail(work.errors);
-          await saveJobCard(tx, user, j, { ...work.progress, status: jobCardStatus({ technician: j.technician, technicianId: j.technicianId, ...work.progress }) });
+          await saveJobCard(tx, user, j, { ...work.progress, status: jobCardStatus({ invoiceNo: j.invoiceNo, invoiceDate: j.invoiceDate, technician: j.technician, technicianId: j.technicianId, ...work.progress }) });
           return { ok: true, message: workStatus === "Closed" ? "Job card closed. The vehicle is delivered." : "Marked Job Complete." };
         }),
       (r) => (r.ok ? { id, href: `/job-cards/${id}` } : null),
