@@ -15,13 +15,12 @@ import { getStore } from "@/server/store";
 import { isQuotaError, QUOTA_MESSAGE } from "@/server/store/quota";
 import { validRootId } from "@/server/store/paths";
 import { findAccount } from "@/server/auth/accounts";
+import { clearGuard, LOCK_MINUTES, takeAttempt } from "@/server/auth/guard";
 import { loginBranch } from "@/server/auth/manager";
 import { createEmployeeSession, deleteEmployeeSession, getEmployee } from "./session";
 
 const SELFIE_MAX_BYTES = 400 * 1024;
 const SELFIE_NOTE = "Selfie to verify";
-const MAX_ATTEMPTS = 4;
-const LOCK_MINUTES = 15;
 const GENERIC = "Invalid Employee Code / Employee ID, branch or password.";
 
 const loginSchema = z.object({
@@ -67,8 +66,8 @@ async function employeeLogin(_prev: ActionState, formData: FormData): Promise<Ac
     await verifyPassword(parsed.data.password, null);
     return { error: GENERIC };
   }
-  const guard = await store.get("loginGuards", guardId);
-  if (guard?.lockedUntil && Date.parse(guard.lockedUntil) > Date.now()) return { error: `Too many incorrect attempts. Try again after ${LOCK_MINUTES} minutes or ask your manager to reset your password.` };
+  const attempt = await takeAttempt(guardId);
+  if (!attempt) return { error: `Too many incorrect attempts. Try again after ${LOCK_MINUTES} minutes or ask your manager to reset your password.` };
 
   const account = await findAccount(parsed.data.loginType, parsed.data.username).catch(() => null);
   const contextBranch = account ? await loginBranch(account, parsed.data.branchId ?? "") : null;
@@ -80,13 +79,9 @@ async function employeeLogin(_prev: ActionState, formData: FormData): Promise<Ac
   const usable = !!(inContext && login?.passwordHash && employee?.active && employee.employeeCode === login.id && dealer?.active && branch?.active);
   const valid = await verifyPassword(parsed.data.password, usable ? login!.passwordHash : null);
   if (!usable || !valid) {
-    const attempts = (guard?.failedAttempts ?? 0) + 1;
-    const patch = attempts >= MAX_ATTEMPTS ? { failedAttempts: 0, lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000).toISOString() } : { failedAttempts: attempts, lockedUntil: null };
-    if (guard) await store.update("loginGuards", guardId, patch);
-    else await store.create("loginGuards", { id: guardId, ...patch });
-    return { error: attempts >= MAX_ATTEMPTS ? `Too many incorrect attempts. Locked for ${LOCK_MINUTES} minutes.` : GENERIC };
+    return { error: attempt.locked ? `Too many incorrect attempts. Locked for ${LOCK_MINUTES} minutes.` : GENERIC };
   }
-  if (guard) await store.update("loginGuards", guardId, { failedAttempts: 0, lockedUntil: null });
+  await clearGuard(guardId);
   await store.update("employeeLogins", login!.id, { lastLoginAt: new Date().toISOString() });
   await createEmployeeSession({ code: login!.id, employeeId: login!.employeeId, v: login!.sessionVersion ?? 0 });
   redirect(login!.mustChangePassword ? "/staff/change-password" : "/staff");
@@ -104,11 +99,14 @@ export async function changeEmployeePasswordAction(_prev: ActionState, formData:
   const current = String(formData.get("currentPassword") ?? "");
   const next = String(formData.get("newPassword") ?? "");
   const confirm = String(formData.get("confirmPassword") ?? "");
+  const guard = `PW:EMPLOYEE:${ctx.login.id}`;
+  if (!(await takeAttempt(guard))) return { error: `Too many incorrect attempts. Try again after ${LOCK_MINUTES} minutes.` };
   if (!(await verifyPassword(current, ctx.login.passwordHash))) return { error: "Current password is not correct.", fieldErrors: { currentPassword: "Not correct." } };
   const problem = passwordProblem(next);
   if (problem) return { error: problem, fieldErrors: { newPassword: problem } };
   if (next !== confirm) return { error: "Passwords do not match.", fieldErrors: { confirmPassword: "Passwords do not match." } };
   if (next === current) return { error: "Choose a password different from the current one.", fieldErrors: { newPassword: "Same as the current password." } };
+  await clearGuard(guard);
   const v = (ctx.login.sessionVersion ?? 0) + 1;
   await getStore().update("employeeLogins", ctx.login.id, {
     passwordHash: await hashPassword(next),
