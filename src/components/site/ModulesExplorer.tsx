@@ -41,7 +41,7 @@ export function ModulesExplorer() {
               aria-selected={selected}
               aria-controls={`${baseId}-panel`}
               tabIndex={selected ? 0 : -1}
-              className={`explorer-tab accent-${area.accent}${selected ? " is-active" : ""}`}
+              className={`explorer-tab${selected ? " is-active" : ""}`}
               onClick={() => setActive(area.id)}
               onKeyDown={(e) => onKeyDown(e, i)}
             >
@@ -67,10 +67,12 @@ export function ModulesExplorer() {
         className="explorer-panel"
         tabIndex={0}
       >
+        <h3 className="explorer-title">{activeArea.title}</h3>
+        <p className="explorer-summary">{activeArea.summary}</p>
         <div className="module-grid">
           {modules.map((m) => (
-            <article key={m.title} className={`module-card accent-${activeArea.accent}`}>
-              <h3>{m.title}</h3>
+            <article key={m.title} className="module-card">
+              <h4>{m.title}</h4>
               <p className="module-lead">{m.lead}</p>
               <ul className="check-list">
                 {m.functions.map((f) => (
@@ -81,7 +83,7 @@ export function ModulesExplorer() {
                 ))}
               </ul>
               <p className="module-value">
-                <strong>Why it matters:</strong> {m.value}
+                {m.value}
               </p>
             </article>
           ))}

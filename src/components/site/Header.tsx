@@ -47,12 +47,14 @@ export function Header() {
         </nav>
 
         <div className="header-actions">
-          <a className="btn btn-ghost-light header-complaint" href="/customer-complaint">
+          <a className="btn btn-complaint header-complaint" href="/customer-complaint">
             <Icon name="chat" size={18} />
-            Complaint
+            <span>
+              <span className="wide-only">Customer </span>complaint
+            </span>
           </a>
           {siteConfig.dmsLoginUrl && (
-            <a className="btn btn-ghost-light" href={siteConfig.dmsLoginUrl}>
+            <a className="btn btn-quiet header-login" href={siteConfig.dmsLoginUrl}>
               <Icon name="login" size={18} />
               Login
             </a>
@@ -79,7 +81,10 @@ export function Header() {
             {link.label}
           </a>
         ))}
-        <a href="/customer-complaint">Customer complaint</a>
+        <a className="btn btn-complaint" href="/customer-complaint">
+          <Icon name="chat" size={18} />
+          Customer complaint
+        </a>
         {siteConfig.dmsLoginUrl && (
           <a className="btn btn-primary" href={siteConfig.dmsLoginUrl}>
             <Icon name="login" size={18} />

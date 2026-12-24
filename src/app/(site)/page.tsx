@@ -1,19 +1,23 @@
 import Image from "next/image";
-import { DashboardPreview } from "@/components/site/DashboardPreview";
 import { Header } from "@/components/site/Header";
 import { Icon } from "@/components/site/Icon";
 import { ModulesExplorer } from "@/components/site/ModulesExplorer";
+import { ScreenTour } from "@/components/site/ScreenTour";
 import { hasContact, siteConfig } from "@/config/site";
 import {
-  areas,
   benefits,
   branchSetup,
   claimLifecycle,
   heroPoints,
   navLinks,
+  ownerPage,
   roles,
+  staffApp,
   vehicleJourney,
 } from "@/content/content";
+import dashboard from "@/assets/screens/dashboard.webp";
+import employeeApp from "@/assets/screens/employee-app.webp";
+import complaintPage from "@/assets/screens/complaint-page.webp";
 
 export default function HomePage() {
   const { contact, dmsLoginUrl } = siteConfig;
@@ -28,89 +32,102 @@ export default function HomePage() {
       <main id="main">
         {/* HERO */}
         <section id="top" className="hero">
-          <div className="hero-glow" aria-hidden="true" />
-          <div className="container hero-inner">
-            <div className="hero-copy">
-              <p className="eyebrow eyebrow-light">
-                <span className="eyebrow-line" aria-hidden="true" />
-                Manage · Track · Analyze · Grow
-              </p>
-              <h1>
-                Complete Dealership
-                <span className="hero-accent"> Management Solution</span>
-              </h1>
+          <div className="container hero-copy">
+            <h1>Complete dealership management solution</h1>
+            <div>
               <p className="hero-lead">
-                Manage dealership operations with clear controls for claims, service tracking, TAT
-                management, financials and reporting, all from one secure platform.
+                Claims, service tracking, workshop TAT, billing and reports for every branch, in one
+                secure system.
               </p>
               <div className="hero-actions">
                 <a className="btn btn-primary btn-lg" href="#contact">
                   Request a demo
-                  <Icon name="arrowRight" size={18} />
                 </a>
-                {dmsLoginUrl ? (
+                {dmsLoginUrl && (
                   <a className="btn btn-outline-light btn-lg" href={dmsLoginUrl}>
-                    <Icon name="login" size={18} />
                     Login to DMS
                   </a>
-                ) : (
-                  <a className="btn btn-outline-light btn-lg" href="#modules">
-                    Explore modules
-                  </a>
                 )}
-                <a className="btn btn-outline-light btn-lg" href="/customer-complaint">
+                <a className="btn btn-complaint btn-complaint-dark btn-lg" href="/customer-complaint">
                   <Icon name="chat" size={18} />
                   Customer complaint
                 </a>
               </div>
-              <ul className="hero-points">
-                {heroPoints.map((p) => (
-                  <li key={p}>
-                    <Icon name="check" size={16} />
-                    {p}
-                  </li>
-                ))}
-              </ul>
             </div>
-            <div className="hero-visual">
-              <DashboardPreview />
-            </div>
+          </div>
+          <div className="container hero-visual">
+            <Image
+              src={dashboard}
+              alt="DMS dashboard with follow-ups, stock, claims and service counts for all branches"
+              className="shot"
+              sizes="(max-width: 1200px) 94vw, 1152px"
+              placeholder="blur"
+              preload
+            />
+          </div>
+          <ul className="container hero-points">
+            {heroPoints.map((p) => (
+              <li key={p}>
+                <Icon name="check" size={16} />
+                {p}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* SCREENS */}
+        <section id="screens" className="section">
+          <div className="container">
+            <header className="section-head">
+              <h2>The screens your team works in every day</h2>
+              <p>Real screens of the DMS, filled with sample data.</p>
+            </header>
+            <ScreenTour />
           </div>
         </section>
 
-        {/* PLATFORM OVERVIEW */}
-        <section id="platform" className="section">
-          <div className="container">
-            <header className="section-head">
-              <p className="eyebrow">Platform overview</p>
-              <h2>One platform. Connected dealership workflows.</h2>
-              <p>
-                A modular DMS that brings vehicle records, claims, workshop activity, billing and
-                support into one operating view.
-              </p>
-            </header>
-            <div className="area-grid">
-              {areas.map((a) => (
-                <article key={a.id} className={`area-card accent-${a.accent}`}>
-                  <div className="area-card-top">
-                    <span className="area-icon">
-                      <Icon name={a.icon} size={22} />
-                    </span>
-                    <span className="area-number">{a.number}</span>
-                  </div>
-                  <h3>{a.title}</h3>
-                  <p>{a.summary}</p>
-                </article>
-              ))}
-            </div>
+        {/* ON THE PHONE */}
+        <section className="section section-tint">
+          <div className="container phones">
+            <article className="phone-card">
+              <div className="phone-copy">
+                <h2>For your staff, on their phone</h2>
+                <ul className="check-list">
+                  {staffApp.map((t) => (
+                    <li key={t}>
+                      <Icon name="check" size={16} />
+                      <span>{t}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <Image src={employeeApp} alt="Employee app with punch in, punch out and assigned tasks" className="phone-shot" sizes="280px" placeholder="blur" />
+            </article>
+            <article className="phone-card">
+              <div className="phone-copy">
+                <h2>For vehicle owners, no login needed</h2>
+                <ul className="check-list">
+                  {ownerPage.map((t) => (
+                    <li key={t}>
+                      <Icon name="check" size={16} />
+                      <span>{t}</span>
+                    </li>
+                  ))}
+                </ul>
+                <a className="btn btn-complaint btn-lg" href="/customer-complaint">
+                  <Icon name="chat" size={18} />
+                  Customer complaint
+                </a>
+              </div>
+              <Image src={complaintPage} alt="Customer complaint page with the create and track options" className="phone-shot" sizes="280px" placeholder="blur" />
+            </article>
           </div>
         </section>
 
         {/* MODULES */}
-        <section id="modules" className="section section-tint">
+        <section id="modules" className="section">
           <div className="container">
             <header className="section-head">
-              <p className="eyebrow">Modules & functions</p>
               <h2>Everything a dealership runs on, module by module</h2>
               <p>
                 Pick an area to see its modules. Every register supports search, filters and Excel
@@ -122,20 +139,19 @@ export default function HomePage() {
         </section>
 
         {/* WORKFLOW */}
-        <section id="workflow" className="section">
+        <section id="workflow" className="section section-tint">
           <div className="container">
             <header className="section-head">
-              <p className="eyebrow">Connected workflows</p>
               <h2>Follow the vehicle journey and the claim lifecycle</h2>
               <p>Different modules connect the day-to-day activities dealership teams manage.</p>
             </header>
 
             <div className="flow-block">
-              <h3 className="flow-title">Vehicle & after-sales journey</h3>
-              <ol className="flow flow-blue">
+              <h3 className="flow-title">Vehicle and after-sales journey</h3>
+              <ol className="flow">
                 {vehicleJourney.map((s, i) => (
                   <li key={s.title}>
-                    <span className="flow-step">{String(i + 1).padStart(2, "0")}</span>
+                    <span className="flow-step">{i + 1}</span>
                     <strong>{s.title}</strong>
                     <span>{s.text}</span>
                   </li>
@@ -144,11 +160,11 @@ export default function HomePage() {
             </div>
 
             <div className="flow-block">
-              <h3 className="flow-title">Claim, credit & communication flow</h3>
-              <ol className="flow flow-green">
+              <h3 className="flow-title">Claim, credit and communication flow</h3>
+              <ol className="flow">
                 {claimLifecycle.map((s, i) => (
                   <li key={s.title}>
-                    <span className="flow-step">{String(i + 1).padStart(2, "0")}</span>
+                    <span className="flow-step">{i + 1}</span>
                     <strong>{s.title}</strong>
                     <span>{s.text}</span>
                   </li>
@@ -162,7 +178,6 @@ export default function HomePage() {
         <section id="access" className="section section-dark">
           <div className="container">
             <header className="section-head section-head-light">
-              <p className="eyebrow eyebrow-light">Roles & access</p>
               <h2>Role-based login for controlled dealership access</h2>
               <p>
                 A structured dealer-to-branch hierarchy keeps every user&apos;s data and working view
@@ -172,7 +187,7 @@ export default function HomePage() {
 
             <div className="role-grid">
               {roles.map((r) => (
-                <article key={r.title} className={`role-card accent-${r.accent}`}>
+                <article key={r.title} className="role-card">
                   <span className="role-icon">
                     <Icon name={r.icon} size={24} />
                   </span>
@@ -242,8 +257,7 @@ export default function HomePage() {
         <section className="section">
           <div className="container">
             <header className="section-head">
-              <p className="eyebrow">Why dealerships choose it</p>
-              <h2>More control across the dealership. More clarity for every team.</h2>
+              <h2>More control across the dealership, more clarity for every team</h2>
               <p>
                 A practical DMS workspace for vehicle operations, claims, service, TAT, credit
                 billing, reporting and support.
@@ -269,8 +283,7 @@ export default function HomePage() {
         <section id="contact" className="section section-cta">
           <div className="container cta-inner">
             <div className="cta-copy">
-              <p className="eyebrow eyebrow-light">Get started</p>
-              <h2>Let&apos;s discuss how the platform can support your dealership operations.</h2>
+              <h2>Let&apos;s discuss how the platform can support your dealership operations</h2>
               <p>
                 See the DMS with your own dealership workflow: claims, service follow-up, TAT and
                 credit billing in one place.
@@ -345,6 +358,7 @@ export default function HomePage() {
                 {l.label}
               </a>
             ))}
+            <a href="/customer-complaint">Customer complaint</a>
             {dmsLoginUrl && <a href={dmsLoginUrl}>Login</a>}
           </nav>
         </div>

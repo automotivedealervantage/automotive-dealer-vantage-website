@@ -8,10 +8,10 @@
 import type { IconName } from "@/components/site/Icon";
 
 export const navLinks = [
-  { href: "#platform", label: "Platform" },
+  { href: "#screens", label: "Screens" },
   { href: "#modules", label: "Modules" },
   { href: "#workflow", label: "Workflow" },
-  { href: "#access", label: "Roles & Access" },
+  { href: "#access", label: "Roles & access" },
   { href: "#contact", label: "Contact" },
 ] as const;
 
@@ -23,61 +23,47 @@ export const heroPoints = [
 
 export type Area = {
   id: string;
-  number: string;
   title: string;
   summary: string;
   icon: IconName;
-  accent: "blue" | "green" | "purple" | "orange" | "red" | "teal";
 };
 
 export const areas: Area[] = [
   {
     id: "dashboard",
-    number: "01",
     title: "Dashboard",
     summary: "Branch-aware KPIs, financial summaries, claim status and recent activity.",
     icon: "dashboard",
-    accent: "blue",
   },
   {
     id: "vehicles",
-    number: "02",
     title: "Vehicle & Sales",
     summary: "PDI / stock, vehicle master, retail sold / RTO, other dealer transfers and insurance.",
     icon: "car",
-    accent: "green",
   },
   {
     id: "service",
-    number: "03",
     title: "Service & TAT",
     summary: "Service due schedules, appointments, follow-ups, CRE visibility and turnaround monitoring.",
     icon: "wrench",
-    accent: "purple",
   },
   {
     id: "claims",
-    number: "04",
     title: "Claims",
     summary: "Warranty, FSC, Other and Accident claim records, logistics, credit and pending values.",
     icon: "shield",
-    accent: "orange",
   },
   {
     id: "finance",
-    number: "05",
     title: "Finance",
     summary: "Credit bill register, Cash / UPI receipts, outstanding due and ageing.",
     icon: "rupee",
-    accent: "red",
   },
   {
     id: "reports",
-    number: "06",
     title: "Reports & Support",
     summary: "Module-wise reports, Excel exports and support ticket tracking.",
     icon: "chart",
-    accent: "teal",
   },
 ];
 
@@ -330,7 +316,6 @@ export const roles = [
     title: "Super Admin",
     scope: "All dealers & branches",
     icon: "crown" as IconName,
-    accent: "red",
     points: [
       "System-wide view across every dealer and branch",
       "Dealer, branch and configuration control",
@@ -341,7 +326,6 @@ export const roles = [
     title: "Dealer",
     scope: "All branches of own dealership",
     icon: "building" as IconName,
-    accent: "blue",
     points: [
       "Dealer-level access across its own branches",
       "Claims, bills, reports and support",
@@ -352,7 +336,6 @@ export const roles = [
     title: "Branch",
     scope: "Own branch records only",
     icon: "pin" as IconName,
-    accent: "green",
     points: [
       "Works only with its assigned branch data",
       "Create and update claims, bills and tickets",
@@ -376,4 +359,16 @@ export const benefits = [
   { title: "Structured communication", text: "Service outreach and selected-claim email follow-up.", icon: "mail" as IconName },
   { title: "Controlled access", text: "Super Admin, Dealer and Branch data visibility.", icon: "lock" as IconName },
   { title: "Reporting access", text: "Dedicated module reports and Excel export workflows.", icon: "download" as IconName },
+] as const;
+
+export const staffApp = [
+  "Punch in and out from the phone",
+  "Own job cards, complaints and vehicle alerts",
+  "Month attendance and salary slip",
+] as const;
+
+export const ownerPage = [
+  "Register a complaint with photos",
+  "Track the status with the complaint number",
+  "Reply, confirm the work and give a rating",
 ] as const;
