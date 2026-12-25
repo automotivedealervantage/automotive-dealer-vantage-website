@@ -32,9 +32,9 @@ export default function HomePage() {
       <main id="main">
         {/* HERO */}
         <section id="top" className="hero">
-          <div className="container hero-copy">
-            <h1>Complete dealership management solution</h1>
-            <div>
+          <div className="container hero-inner">
+            <div className="hero-copy">
+              <h1>Complete dealership management solution</h1>
               <p className="hero-lead">
                 Claims, service tracking, workshop TAT, billing and reports for every branch, in one
                 secure system.
@@ -48,22 +48,26 @@ export default function HomePage() {
                     Login to DMS
                   </a>
                 )}
-                <a className="btn btn-complaint btn-complaint-dark btn-lg" href="/customer-complaint">
+              </div>
+              <div className="hero-owner">
+                <span>Vehicle owner? No login needed</span>
+                <a className="btn btn-complaint btn-complaint-dark" href="/customer-complaint">
                   <Icon name="chat" size={18} />
                   Customer complaint
                 </a>
               </div>
             </div>
-          </div>
-          <div className="container hero-visual">
-            <Image
-              src={dashboard}
-              alt="DMS dashboard with follow-ups, stock, claims and service counts for all branches"
-              className="shot"
-              sizes="(max-width: 1200px) 94vw, 1152px"
-              placeholder="blur"
-              preload
-            />
+            <div className="hero-visual">
+              <Image
+                src={dashboard}
+                alt="DMS dashboard with follow-ups, stock, claims and service counts for all branches"
+                className="hero-shot"
+                sizes="(max-width: 960px) 118vw, 860px"
+                placeholder="blur"
+                preload
+              />
+              <Image src={employeeApp} alt="" className="hero-phone" sizes="170px" />
+            </div>
           </div>
           <ul className="container hero-points">
             {heroPoints.map((p) => (
