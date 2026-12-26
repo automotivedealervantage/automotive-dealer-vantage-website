@@ -23,11 +23,11 @@ export const TASK_LABELS: Record<TaskKind, string> = { jobs: "Job cards", compla
 
 const TASK_MODULE: Record<TaskKind, ModuleKey> = { jobs: "jobCards", complaints: "complaints", alerts: "vehicleAlerts", calls: "serviceTracker", psf: "psf" };
 
-/** Kinds this employee can have, of the modules the dealer has: job cards go to technicians and service advisors, customer calls to CREs. */
+/** Kinds this employee can have, of the modules the branch has: job cards go to technicians and service advisors, customer calls to CREs. */
 export function kindsFor(ctx: EmployeeContext): TaskKind[] {
   const d = ctx.employee.designation;
   const kinds: TaskKind[] = [...(d === "Technician" || d === "Service Advisor" ? (["jobs"] as const) : d === "CRE" ? (["psf", "calls"] as const) : []), "complaints", "alerts"];
-  return kinds.filter((k) => featureOn(ctx.dealer.modulesOff, TASK_MODULE[k]));
+  return kinds.filter((k) => featureOn(ctx.off, TASK_MODULE[k]));
 }
 
 export interface TaskLine {
@@ -50,7 +50,7 @@ export const actorOf = (ctx: EmployeeContext, branchId = ctx.employee.branchId):
   displayName: ctx.employee.name,
   dealerName: ctx.dealer.name,
   branchName: ctx.branch.name,
-  off: ctx.dealer.modulesOff,
+  off: ctx.off,
 });
 
 const DONE = ["Closed", "Cancelled"];

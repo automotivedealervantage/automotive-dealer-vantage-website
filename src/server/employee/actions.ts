@@ -7,7 +7,7 @@ import type { ActionState } from "@/lib/action-state";
 import { checkGps, formatDistance, gpsNeedsReview, istTime, locationText, minutesBetween, type GpsReading } from "@/lib/attendance";
 import { todayIST } from "@/lib/dates";
 import { normalizeCode } from "@/lib/format";
-import { featureOn } from "@/lib/permissions";
+import { branchOff, featureOn } from "@/lib/permissions";
 import type { EmployeeAttendance } from "@/lib/types";
 import { hashPassword, passwordProblem, verifyPassword } from "@/server/auth/password";
 import { attendanceRecordId, branchAttendance, checkQr, writeAttendanceAudit } from "@/server/modules/attendance";
@@ -83,7 +83,7 @@ async function employeeLogin(_prev: ActionState, formData: FormData): Promise<Ac
     return { error: attempt.locked ? `Too many incorrect attempts. Locked for ${LOCK_MINUTES} minutes.` : GENERIC };
   }
   await clearGuard(guardId);
-  if (!featureOn(dealer!.modulesOff, "employeeApp")) return { error: "The employee app is not switched on for your dealership. Ask your manager." };
+  if (!featureOn(branchOff(dealer!, branch!), "employeeApp")) return { error: "The employee app is not switched on for your branch. Ask your manager." };
   await store.update("employeeLogins", login!.id, { lastLoginAt: new Date().toISOString() });
   await createEmployeeSession({ code: login!.id, employeeId: login!.employeeId, v: login!.sessionVersion ?? 0 });
   redirect(login!.mustChangePassword ? "/staff/change-password" : "/staff");

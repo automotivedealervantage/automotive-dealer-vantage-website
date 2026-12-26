@@ -171,7 +171,7 @@ export async function portalOptions(): Promise<PortalOptions> {
         id: d.id,
         name: d.city ? `${d.name}, ${d.city}` : d.name,
         branches: branches
-          .filter((b) => b.dealerId === d.id && b.active)
+          .filter((b) => b.dealerId === d.id && b.active && featureOn(b.modulesOff, "complaints"))
           .map((b) => ({ id: b.id, name: b.name }))
           .sort((a, b) => a.name.localeCompare(b.name)),
       }))

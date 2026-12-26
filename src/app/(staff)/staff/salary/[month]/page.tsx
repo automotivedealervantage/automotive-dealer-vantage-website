@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Salary slip" };
 
 export default async function StaffSlipPage({ params }: { params: Promise<{ month: string }> }) {
   const ctx = await requireEmployee();
-  if (!featureOn(ctx.dealer.modulesOff, "payroll")) redirect("/staff");
+  if (!featureOn(ctx.off, "payroll")) redirect("/staff");
   const { month } = await params;
   if (!isMonth(month)) notFound();
   // own slip only: the id is built from the session's branch + employee

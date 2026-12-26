@@ -2,7 +2,7 @@
 
 import { CENTRAL, MAX_COMPLAINT_FILES, MAX_DESCRIPTION, MAX_MESSAGE, MAX_SUBJECT, openGroups, SATISFACTION, startClock, type PortalOptions, type PortalTicket, type PortalVehicle } from "@/lib/complaints";
 import { todayIST } from "@/lib/dates";
-import { featureOn } from "@/lib/permissions";
+import { branchOff, featureOn } from "@/lib/permissions";
 import type { Attachment, Complaint, WorkClock } from "@/lib/types";
 import { RuleError } from "@/server/common";
 import { addComplaintEvent, complaintEntity, complaintMasters, workClock } from "@/server/modules/complaints";
@@ -108,7 +108,7 @@ export async function createComplaintAction(token: string, input: ComplaintInput
     const type = group?.types.find((t) => t.id === input.typeId);
     const fieldErrors: Record<string, string> = {};
     if (!dealer?.active || !featureOn(dealer.modulesOff, "complaints")) fieldErrors.dealerId = "Select the dealer.";
-    if (!branch?.active || branch.dealerId !== dealerId) fieldErrors.branchId = "Select a branch of this dealer.";
+    if (!branch?.active || branch.dealerId !== dealerId || !featureOn(branchOff(dealer ?? {}, branch), "complaints")) fieldErrors.branchId = "Select a branch of this dealer.";
     if (!group) fieldErrors.groupId = "Select the complaint group.";
     if (!type) fieldErrors.typeId = "Select the complaint type.";
     if (!subject) fieldErrors.subject = "Enter the subject.";

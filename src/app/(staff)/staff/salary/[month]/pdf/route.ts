@@ -11,7 +11,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ month: 
   const noStore = { "Cache-Control": "private, no-store" };
   if (!ctx || ctx.login.mustChangePassword) return new Response("Please log in to the attendance app.", { status: 401, headers: noStore });
   const { month } = await params;
-  if (!isMonth(month) || !featureOn(ctx.dealer.modulesOff, "payroll")) return new Response("Not found", { status: 404, headers: noStore });
+  if (!isMonth(month) || !featureOn(ctx.off, "payroll")) return new Response("Not found", { status: 404, headers: noStore });
   const slip = await getStore().get("salarySlips", salarySlipId(ctx.branch.id, ctx.employee.id, month));
   if (!slip || slip.status !== "Final" || slip.employeeId !== ctx.employee.id) return new Response("Not found", { status: 404, headers: noStore });
   return pdfResponse(await salarySlipPdf(slip), `Salary-slip-${slip.employeeCode}-${month}.pdf`);

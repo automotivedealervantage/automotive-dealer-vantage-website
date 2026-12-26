@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "My Salary Slip" };
 
 export default async function StaffSalaryPage() {
   const ctx = await requireEmployee();
-  if (!featureOn(ctx.dealer.modulesOff, "payroll")) redirect("/staff");
+  if (!featureOn(ctx.off, "payroll")) redirect("/staff");
   const slips = await ownSlips(ctx);
   return (
     <StaffShell ctx={ctx} active="salary">

@@ -23,7 +23,7 @@ export async function StaffShell({ ctx, active, deadlines, children }: { ctx: Em
   const date = todayIST();
   const due = deadlines ?? punchDeadlines(attendanceSettingsOf(ctx.branch), await getStore().get("attendance", attendanceRecordId(ctx.branch.id, ctx.employee.id, date)), date);
   // only what the dealer has
-  const tabs = TABS.filter((t) => (t.key === "salary" ? featureOn(ctx.dealer.modulesOff, "payroll") : t.key === "tasks" ? kindsFor(ctx).length > 0 : true));
+  const tabs = TABS.filter((t) => (t.key === "salary" ? featureOn(ctx.off, "payroll") : t.key === "tasks" ? kindsFor(ctx).length > 0 : true));
   return (
     <div className="st-app">
       <PunchReminder employeeId={ctx.employee.id} date={date} inBy={due.in} outBy={due.out} serverNow={new Date().toISOString()} />

@@ -3,7 +3,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { jwtVerify, SignJWT } from "jose";
-import { featureOn } from "@/lib/permissions";
+import { branchOff, featureOn } from "@/lib/permissions";
 import type { Branch, Dealer, Employee, EmployeeLogin } from "@/lib/types";
 import { getStore } from "@/server/store";
 
@@ -47,6 +47,8 @@ export interface EmployeeContext {
   login: EmployeeLogin;
   branch: Branch;
   dealer: Dealer;
+  /** switched off for the employee's branch */
+  off: string[];
 }
 
 /** The logged-in, still active employee, or null. */
@@ -67,8 +69,10 @@ export const getEmployee = cache(async (): Promise<EmployeeContext | null> => {
   const employee = await store.get("employees", login.employeeId);
   if (!employee || !employee.active || employee.employeeCode !== login.id) return null;
   const [dealer, branch] = await Promise.all([store.get("dealers", employee.dealerId), store.get("branches", employee.branchId)]);
-  if (!dealer?.active || !branch?.active || branch.dealerId !== dealer.id || !featureOn(dealer.modulesOff, "employeeApp")) return null;
-  return { employee, login, branch, dealer };
+  if (!dealer?.active || !branch?.active || branch.dealerId !== dealer.id) return null;
+  const off = branchOff(dealer, branch);
+  if (!featureOn(off, "employeeApp")) return null;
+  return { employee, login, branch, dealer, off };
 });
 
 /** Employee pages: logged in, else to the employee login. A temporary password must be changed first. */
