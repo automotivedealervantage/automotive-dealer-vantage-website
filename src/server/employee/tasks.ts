@@ -1,6 +1,6 @@
 import "server-only";
 import { formatDate, formatTimestamp, todayIST } from "@/lib/dates";
-import type { SessionUser } from "@/lib/permissions";
+import { featureOn, type ModuleKey, type SessionUser } from "@/lib/permissions";
 import { serviceLabel, serviceStatus } from "@/lib/rules";
 import type { Complaint, JobCard, PsfRecord, ServiceCall } from "@/lib/types";
 import { JOB_CARD_STATUSES } from "@/lib/wpr";
@@ -21,10 +21,13 @@ export const TASK_KINDS = ["jobs", "complaints", "alerts", "calls", "psf"] as co
 export type TaskKind = (typeof TASK_KINDS)[number];
 export const TASK_LABELS: Record<TaskKind, string> = { jobs: "Job cards", complaints: "Complaints", alerts: "Alerts", calls: "Service calls", psf: "PSF calls" };
 
-/** Kinds this employee can have: job cards go to technicians and service advisors, customer calls to CREs. */
+const TASK_MODULE: Record<TaskKind, ModuleKey> = { jobs: "jobCards", complaints: "complaints", alerts: "vehicleAlerts", calls: "serviceTracker", psf: "psf" };
+
+/** Kinds this employee can have, of the modules the dealer has: job cards go to technicians and service advisors, customer calls to CREs. */
 export function kindsFor(ctx: EmployeeContext): TaskKind[] {
   const d = ctx.employee.designation;
-  return [...(d === "Technician" || d === "Service Advisor" ? (["jobs"] as const) : d === "CRE" ? (["psf", "calls"] as const) : []), "complaints", "alerts"];
+  const kinds: TaskKind[] = [...(d === "Technician" || d === "Service Advisor" ? (["jobs"] as const) : d === "CRE" ? (["psf", "calls"] as const) : []), "complaints", "alerts"];
+  return kinds.filter((k) => featureOn(ctx.dealer.modulesOff, TASK_MODULE[k]));
 }
 
 export interface TaskLine {
@@ -47,6 +50,7 @@ export const actorOf = (ctx: EmployeeContext, branchId = ctx.employee.branchId):
   displayName: ctx.employee.name,
   dealerName: ctx.dealer.name,
   branchName: ctx.branch.name,
+  off: ctx.dealer.modulesOff,
 });
 
 const DONE = ["Closed", "Cancelled"];

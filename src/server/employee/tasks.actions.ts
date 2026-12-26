@@ -14,7 +14,7 @@ import { logCall } from "@/server/modules/serviceCallWork";
 import { addAlertEvent } from "@/server/modules/vehicleAlerts";
 import { getStore, type DataStore } from "@/server/store";
 import { getEmployee, type EmployeeContext } from "./session";
-import { actorOf, loadTask, ownsJob } from "./tasks";
+import { actorOf, kindsFor, loadTask, ownsJob } from "./tasks";
 
 /** What an employee may do with a task. Vehicle, customer and other details are never taken from the form. */
 
@@ -29,6 +29,7 @@ async function employee(): Promise<EmployeeContext> {
 
 /** The job card inside the transaction: still this employee's and not finished meanwhile. */
 async function openJob(ctx: EmployeeContext, id: string, tx: DataStore = getStore()): Promise<JobCard> {
+  if (!kindsFor(ctx).includes("jobs")) throw new RuleError("Job cards are not switched on for your dealership.");
   const j = id ? await tx.get("jobCards", id) : null;
   if (!j || !ownsJob(ctx, j)) throw new RuleError("This job card is not assigned to you.");
   if (j.status === "Closed" || j.status === "Cancelled") throw new RuleError(`This job card is already ${j.status}.`);

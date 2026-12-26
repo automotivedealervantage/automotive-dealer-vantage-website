@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { attendanceSettingsOf, punchDeadlines } from "@/lib/attendance";
 import { todayIST } from "@/lib/dates";
+import { featureOn } from "@/lib/permissions";
+import { kindsFor } from "@/server/employee/tasks";
 import { attendanceRecordId } from "@/server/modules/attendance";
 import { getStore } from "@/server/store";
 import { PunchReminder } from "./PunchReminder";
@@ -20,6 +22,8 @@ const TABS = [
 export async function StaffShell({ ctx, active, deadlines, children }: { ctx: EmployeeContext; active: (typeof TABS)[number]["key"]; /** given by a page that already read today's attendance */ deadlines?: ReturnType<typeof punchDeadlines>; children: ReactNode }) {
   const date = todayIST();
   const due = deadlines ?? punchDeadlines(attendanceSettingsOf(ctx.branch), await getStore().get("attendance", attendanceRecordId(ctx.branch.id, ctx.employee.id, date)), date);
+  // only what the dealer has
+  const tabs = TABS.filter((t) => (t.key === "salary" ? featureOn(ctx.dealer.modulesOff, "payroll") : t.key === "tasks" ? kindsFor(ctx).length > 0 : true));
   return (
     <div className="st-app">
       <PunchReminder employeeId={ctx.employee.id} date={date} inBy={due.in} outBy={due.out} serverNow={new Date().toISOString()} />
@@ -41,7 +45,7 @@ export async function StaffShell({ ctx, active, deadlines, children }: { ctx: Em
       </header>
       <main className="st-main">{children}</main>
       <nav className="st-nav" aria-label="App">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <Link key={t.key} href={t.href} className={t.key === active ? "is-active" : undefined} aria-current={t.key === active ? "page" : undefined}>
             <Icon name={t.icon} size={22} />
             {t.label}

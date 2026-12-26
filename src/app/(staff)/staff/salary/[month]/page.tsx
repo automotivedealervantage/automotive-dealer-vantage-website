@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "@/components/AppLink";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { slipEmployeeRows, SlipFooter, slipRows } from "@/components/payroll/SlipView";
 import { StaffShell } from "@/components/staff/StaffShell";
 import { isMonth, monthName } from "@/lib/attendance";
 import { money } from "@/lib/format";
+import { featureOn } from "@/lib/permissions";
 import { requireEmployee } from "@/server/employee/session";
 import { salarySlipId } from "@/server/modules/attendance";
 import { getStore } from "@/server/store";
@@ -13,6 +14,7 @@ export const metadata: Metadata = { title: "Salary slip" };
 
 export default async function StaffSlipPage({ params }: { params: Promise<{ month: string }> }) {
   const ctx = await requireEmployee();
+  if (!featureOn(ctx.dealer.modulesOff, "payroll")) redirect("/staff");
   const { month } = await params;
   if (!isMonth(month)) notFound();
   // own slip only: the id is built from the session's branch + employee

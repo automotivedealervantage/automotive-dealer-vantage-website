@@ -3,6 +3,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { jwtVerify, SignJWT } from "jose";
+import { featureOn } from "@/lib/permissions";
 import type { Branch, Dealer, Employee, EmployeeLogin } from "@/lib/types";
 import { getStore } from "@/server/store";
 
@@ -66,7 +67,7 @@ export const getEmployee = cache(async (): Promise<EmployeeContext | null> => {
   const employee = await store.get("employees", login.employeeId);
   if (!employee || !employee.active || employee.employeeCode !== login.id) return null;
   const [dealer, branch] = await Promise.all([store.get("dealers", employee.dealerId), store.get("branches", employee.branchId)]);
-  if (!dealer?.active || !branch?.active || branch.dealerId !== dealer.id) return null;
+  if (!dealer?.active || !branch?.active || branch.dealerId !== dealer.id || !featureOn(dealer.modulesOff, "employeeApp")) return null;
   return { employee, login, branch, dealer };
 });
 

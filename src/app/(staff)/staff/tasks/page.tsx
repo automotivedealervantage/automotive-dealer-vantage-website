@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import Link from "@/components/AppLink";
 import { Icon } from "@/components/Icon";
 import { StaffShell } from "@/components/staff/StaffShell";
@@ -21,6 +22,7 @@ export default async function StaffTasksPage({ searchParams }: { searchParams: P
   const ctx = await requireEmployee();
   const asked = (await searchParams).kind;
   const kinds = kindsFor(ctx);
+  if (!kinds.length) redirect("/staff");
   const kind = kinds.find((k) => k === asked) ?? kinds[0];
   // the service call list reads the whole branch: only when it is opened
   const lists = new Map(await Promise.all(kinds.filter((k) => k !== "calls" || k === kind).map(async (k) => [k, await taskLines(ctx, k)] as const)));

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import Link from "@/components/AppLink";
 import { StaffShell } from "@/components/staff/StaffShell";
 import { monthName } from "@/lib/attendance";
 import { money } from "@/lib/format";
+import { featureOn } from "@/lib/permissions";
 import { ownSlips } from "@/server/employee/data";
 import { requireEmployee } from "@/server/employee/session";
 
@@ -10,6 +12,7 @@ export const metadata: Metadata = { title: "My Salary Slip" };
 
 export default async function StaffSalaryPage() {
   const ctx = await requireEmployee();
+  if (!featureOn(ctx.dealer.modulesOff, "payroll")) redirect("/staff");
   const slips = await ownSlips(ctx);
   return (
     <StaffShell ctx={ctx} active="salary">

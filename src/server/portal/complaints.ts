@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { jwtVerify, SignJWT } from "jose";
 import { COMPLAINT_GUARD, openGroups, type PortalOptions, type PortalTicket, type PortalVehicle } from "@/lib/complaints";
 import { digits, normalizeFrame, normalizeRegNo } from "@/lib/format";
+import { featureOn } from "@/lib/permissions";
 import type { Complaint } from "@/lib/types";
 import { RuleError } from "@/server/common";
 import { complaintEvents, complaintMasters } from "@/server/modules/complaints";
@@ -159,13 +160,13 @@ export async function provenVehicle(token: unknown): Promise<MatchedVehicle> {
   return v;
 }
 
-/** Choices of the form: active dealers with their active branches, active groups with their active types. */
+/** Choices of the form: active dealers that use Customer Complaints, with their active branches, active groups with their active types. */
 export async function portalOptions(): Promise<PortalOptions> {
   const store = getStore();
   const [dealers, branches, groups] = await Promise.all([store.list("dealers"), store.list("branches"), complaintMasters()]);
   return {
     dealers: dealers
-      .filter((d) => d.active)
+      .filter((d) => d.active && featureOn(d.modulesOff, "complaints"))
       .map((d) => ({
         id: d.id,
         name: d.city ? `${d.name}, ${d.city}` : d.name,

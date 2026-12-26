@@ -6,6 +6,7 @@ const ICONS: Record<TaskKind, Parameters<typeof Icon>[0]["name"]> = { jobs: "wre
 
 /** Open work of the employee on the home screen. */
 export function StaffTasks({ counts }: { counts: Awaited<ReturnType<typeof taskCounts>> }) {
+  if (!counts.length) return null;
   return (
     <section>
       <h2 className="st-heading">Your tasks</h2>
