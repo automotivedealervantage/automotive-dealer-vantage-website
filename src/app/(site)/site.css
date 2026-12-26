@@ -354,10 +354,12 @@ p {
   font-size: 0.9rem;
   color: rgba(255, 255, 255, 0.72);
 }
-/* dashboard in the middle, a phone over each side; all three run out at the bottom edge */
+/* dashboard in the middle, a phone over each side; all three run out at the bottom edge.
+   Sized by the height of the screen, so the whole hero shows without scrolling. */
 .hero-visual {
   display: grid;
-  grid-template-columns: 17% minmax(0, 1fr) 17%;
+  max-width: clamp(860px, 118svh, 1320px);
+  grid-template-columns: 16% minmax(0, 1fr) 16%;
   align-items: end;
 }
 .hero-shot {
@@ -440,6 +442,9 @@ p {
   cursor: pointer;
   transition: color 0.18s, box-shadow 0.18s;
 }
+.tour-tab-text {
+  display: none;
+}
 .tour-tab:hover {
   color: var(--ink);
 }
@@ -451,12 +456,12 @@ p {
   outline-offset: -3px;
 }
 @media (min-width: 1161px) {
-  /* tabs in a column on the left, the screen beside them */
+  /* tabs with their text on the left, the screen beside them, never taller than the window */
   .tour {
     display: grid;
-    grid-template-columns: 280px minmax(0, 1fr);
-    gap: 40px;
-    align-items: start;
+    grid-template-columns: minmax(280px, 1fr) min(60vw, clamp(680px, 104svh, 1160px));
+    gap: 48px;
+    align-items: center;
   }
   .tour-tabs {
     display: grid;
@@ -464,7 +469,7 @@ p {
     border-left: 1px solid var(--line);
   }
   .tour-tab {
-    min-height: 56px;
+    padding: 14px 20px;
     text-align: left;
     font-size: 1.06rem;
     box-shadow: inset 2px 0 0 transparent;
@@ -473,9 +478,15 @@ p {
     background: var(--blue-50);
     box-shadow: inset 2px 0 0 var(--blue-600);
   }
+  .tour .tour-tab-text {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.95rem;
+    font-weight: 400;
+    color: var(--ink-soft);
+  }
   .tour .tour-text {
-    margin-top: 0;
-    font-size: 1.06rem;
+    display: none;
   }
 }
 .tour-text {

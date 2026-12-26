@@ -69,6 +69,7 @@ export function ScreenTour() {
             onKeyDown={(e) => onKeyDown(e, i)}
           >
             {s.title}
+            <span className="tour-tab-text">{s.text}</span>
           </button>
         ))}
       </div>
@@ -80,7 +81,7 @@ export function ScreenTour() {
             const alt = `${s.title} screen of the DMS with sample data`;
             return (
               <div key={s.title} className={`tour-shot${i === active ? " is-active" : ""}`} aria-hidden={i !== active}>
-                <Image src={s.wide} alt={alt} className="shot only-wide" sizes="(max-width: 1160px) 94vw, 78vw" placeholder="blur" />
+                <Image src={s.wide} alt={alt} className="shot only-wide" sizes="(max-width: 1160px) 94vw, 60vw" placeholder="blur" />
                 <Image src={s.phone} alt={alt} className="phone-shot only-phone" sizes="280px" placeholder="blur" />
               </div>
             );

@@ -55,16 +55,16 @@ export default function HomePage() {
             <p className="hero-owner">Vehicle owner? No login needed</p>
           </div>
           <div className="container hero-visual">
-            <Image src={employeeApp} alt="" className="hero-phone" sizes="(max-width: 720px) 110px, 16vw" />
+            <Image src={employeeApp} alt="" className="hero-phone" sizes="(max-width: 720px) 110px, 210px" />
             <Image
               src={dashboard}
               alt="DMS dashboard with follow-ups, stock, claims and service counts for all branches"
               className="hero-shot"
-              sizes="(max-width: 720px) 94vw, 68vw"
+              sizes="(max-width: 720px) 94vw, 1000px"
               placeholder="blur"
               preload
             />
-            <Image src={complaintPage} alt="" className="hero-phone hero-phone-owner" sizes="(max-width: 720px) 110px, 16vw" />
+            <Image src={complaintPage} alt="" className="hero-phone hero-phone-owner" sizes="(max-width: 720px) 110px, 210px" />
           </div>
           <div className="hero-strip">
             <ul className="container hero-points">
