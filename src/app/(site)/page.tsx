@@ -32,51 +32,50 @@ export default function HomePage() {
       <main id="main">
         {/* HERO */}
         <section id="top" className="hero">
-          <div className="container hero-inner">
-            <div className="hero-copy">
-              <h1>Complete dealership management solution</h1>
-              <p className="hero-lead">
-                Claims, service tracking, workshop TAT, billing and reports for every branch, in one
-                secure system.
-              </p>
-              <div className="hero-actions">
-                <a className="btn btn-primary btn-lg" href="#contact">
-                  Request a demo
+          <div className="container hero-copy">
+            <h1>Complete dealership management solution</h1>
+            <p className="hero-lead">
+              Claims, service tracking, workshop TAT, billing and reports for every branch, in one
+              secure system.
+            </p>
+            <div className="hero-actions">
+              <a className="btn btn-primary btn-lg" href="#contact">
+                Request a demo
+              </a>
+              {dmsLoginUrl && (
+                <a className="btn btn-outline-light btn-lg" href={dmsLoginUrl}>
+                  Login to DMS
                 </a>
-                {dmsLoginUrl && (
-                  <a className="btn btn-outline-light btn-lg" href={dmsLoginUrl}>
-                    Login to DMS
-                  </a>
-                )}
-              </div>
-              <div className="hero-owner">
-                <span>Vehicle owner? No login needed</span>
-                <a className="btn btn-complaint btn-complaint-dark" href="/customer-complaint">
-                  <Icon name="chat" size={18} />
-                  Customer complaint
-                </a>
-              </div>
+              )}
             </div>
-            <div className="hero-visual">
-              <Image
-                src={dashboard}
-                alt="DMS dashboard with follow-ups, stock, claims and service counts for all branches"
-                className="hero-shot"
-                sizes="(max-width: 960px) 118vw, 860px"
-                placeholder="blur"
-                preload
-              />
-              <Image src={employeeApp} alt="" className="hero-phone" sizes="170px" />
-            </div>
+            <a className="btn btn-complaint btn-complaint-dark btn-lg hero-complaint" href="/customer-complaint">
+              <Icon name="chat" size={18} />
+              Customer complaint
+            </a>
+            <p className="hero-owner">Vehicle owner? No login needed</p>
           </div>
-          <ul className="container hero-points">
-            {heroPoints.map((p) => (
-              <li key={p}>
-                <Icon name="check" size={16} />
-                {p}
-              </li>
-            ))}
-          </ul>
+          <div className="container hero-visual">
+            <Image src={employeeApp} alt="" className="hero-phone" sizes="(max-width: 720px) 110px, 16vw" />
+            <Image
+              src={dashboard}
+              alt="DMS dashboard with follow-ups, stock, claims and service counts for all branches"
+              className="hero-shot"
+              sizes="(max-width: 720px) 94vw, 68vw"
+              placeholder="blur"
+              preload
+            />
+            <Image src={complaintPage} alt="" className="hero-phone hero-phone-owner" sizes="(max-width: 720px) 110px, 16vw" />
+          </div>
+          <div className="hero-strip">
+            <ul className="container hero-points">
+              {heroPoints.map((p) => (
+                <li key={p}>
+                  <Icon name="check" size={16} />
+                  {p}
+                </li>
+              ))}
+            </ul>
+          </div>
         </section>
 
         {/* SCREENS */}

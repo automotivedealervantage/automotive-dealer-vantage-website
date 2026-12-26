@@ -41,7 +41,7 @@ export function ScreenTour() {
   };
   const onKeyDown = (e: KeyboardEvent, i: number) => {
     const n = screens.length;
-    const next = { ArrowRight: (i + 1) % n, ArrowLeft: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+    const next = { ArrowRight: (i + 1) % n, ArrowLeft: (i - 1 + n) % n, ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
     if (next === undefined) return;
     e.preventDefault();
     open(next);
@@ -80,7 +80,7 @@ export function ScreenTour() {
             const alt = `${s.title} screen of the DMS with sample data`;
             return (
               <div key={s.title} className={`tour-shot${i === active ? " is-active" : ""}`} aria-hidden={i !== active}>
-                <Image src={s.wide} alt={alt} className="shot only-wide" sizes="(max-width: 1200px) 94vw, 1152px" placeholder="blur" />
+                <Image src={s.wide} alt={alt} className="shot only-wide" sizes="(max-width: 1160px) 94vw, 78vw" placeholder="blur" />
                 <Image src={s.phone} alt={alt} className="phone-shot only-phone" sizes="280px" placeholder="blur" />
               </div>
             );
