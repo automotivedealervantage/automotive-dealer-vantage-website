@@ -3949,3 +3949,27 @@ table.table {
   margin: 0 0 16px;
   color: var(--ink-mute);
 }
+
+/* Titles and headings: first letter of every word is a capital. Printed letters and invoices keep their own text. */
+.page-header h1,
+.topbar-title strong,
+.nav-label,
+.card h2,
+.card h3,
+.card h4,
+.card-header,
+.form-section-title,
+.access-title,
+.stat-label,
+.kpi-label,
+.svc-head h2,
+.svc-box-head h3,
+.svc-tile small,
+.svc-bucket small,
+.table thead th,
+.table thead th button {
+  text-transform: capitalize;
+}
+.card-header :is(p, a, button, input, select, .badge, small) {
+  text-transform: none;
+}

@@ -27,6 +27,10 @@ export function ModulesExplorer() {
   return (
     <div className="explorer">
       <div className="explorer-tabs" role="tablist" aria-label="Module areas" aria-orientation="vertical">
+        <h3 className="explorer-all" role="presentation">
+          <Icon name="dashboard" size={24} />
+          All Modules
+        </h3>
         {areas.map((area, i) => {
           const selected = area.id === active;
           return (
@@ -46,7 +50,7 @@ export function ModulesExplorer() {
               onKeyDown={(e) => onKeyDown(e, i)}
             >
               <span className="explorer-tab-icon">
-                <Icon name={area.icon} size={20} />
+                <Icon name={area.icon} size={24} />
               </span>
               <span className="explorer-tab-text">
                 <span className="explorer-tab-title">{area.title}</span>
@@ -55,6 +59,7 @@ export function ModulesExplorer() {
                   {(modulesByArea[area.id] ?? []).length === 1 ? "" : "s"}
                 </span>
               </span>
+              <Icon name="chevronRight" size={20} className="explorer-tab-go" />
             </button>
           );
         })}
@@ -67,13 +72,27 @@ export function ModulesExplorer() {
         className="explorer-panel"
         tabIndex={0}
       >
-        <h3 className="explorer-title">{activeArea.title}</h3>
-        <p className="explorer-summary">{activeArea.summary}</p>
+        <div className="explorer-head">
+          <span className="explorer-head-icon">
+            <Icon name={activeArea.icon} size={34} />
+          </span>
+          <div>
+            <h3 className="explorer-title">{activeArea.title}</h3>
+            <p className="explorer-summary">{activeArea.summary}</p>
+          </div>
+        </div>
         <div className="module-grid">
           {modules.map((m) => (
             <article key={m.title} className="module-card">
-              <h4>{m.title}</h4>
-              <p className="module-lead">{m.lead}</p>
+              <header className="module-head">
+                <span className="module-icon">
+                  <Icon name={m.icon} size={28} />
+                </span>
+                <div>
+                  <h4>{m.title}</h4>
+                  <p className="module-lead">{m.lead}</p>
+                </div>
+              </header>
               <ul className="check-list">
                 {m.functions.map((f) => (
                   <li key={f}>

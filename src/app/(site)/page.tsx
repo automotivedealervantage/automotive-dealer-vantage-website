@@ -7,13 +7,14 @@ import { hasContact, siteConfig } from "@/config/site";
 import {
   benefits,
   branchSetup,
-  claimLifecycle,
+  flowPoints,
+  flows,
+  heroAreas,
   heroPoints,
   navLinks,
   ownerPage,
   roles,
   staffApp,
-  vehicleJourney,
 } from "@/content/content";
 import dashboard from "@/assets/screens/dashboard.webp";
 import employeeApp from "@/assets/screens/employee-app.webp";
@@ -32,58 +33,93 @@ export default function HomePage() {
       <main id="main">
         {/* HERO */}
         <section id="top" className="hero">
-          <div className="container hero-copy">
-            <h1>Complete dealership management solution</h1>
-            <p className="hero-lead">
-              Claims, service tracking, workshop TAT, billing and reports for every branch, in one
-              secure system.
-            </p>
-            <div className="hero-actions">
-              <a className="btn btn-primary btn-lg" href="#contact">
-                Request a demo
-              </a>
-              {dmsLoginUrl && (
-                <a className="btn btn-outline-light btn-lg" href={dmsLoginUrl}>
-                  Login to DMS
+          <div className="container hero-inner">
+            <div className="hero-copy">
+              <p className="hero-tag">ADV DMS – Dealership Management System</p>
+              <h1>
+                Complete Dealership <span>Management Solution</span>
+              </h1>
+              <p className="hero-lead">
+                Claims, service tracking, workshop TAT, billing and reports for every branch, in one
+                secure system.
+              </p>
+              <div className="hero-actions">
+                <a className="btn btn-primary btn-lg" href="#contact">
+                  <Icon name="monitor" size={20} />
+                  Request a Demo
                 </a>
-              )}
+                {dmsLoginUrl && (
+                  <a className="btn btn-outline-light btn-lg" href={dmsLoginUrl}>
+                    <Icon name="login" size={20} />
+                    Login to DMS
+                  </a>
+                )}
+                <a className="btn btn-complaint btn-complaint-dark btn-lg" href="/customer-complaint">
+                  <Icon name="chat" size={20} />
+                  Customer Complaint
+                </a>
+              </div>
+              <p className="hero-owner">
+                <Icon name="car" size={24} />
+                <span>
+                  <b>Vehicle owner?</b> No login needed. Create or track your complaint.
+                </span>
+              </p>
             </div>
-            <a className="btn btn-complaint btn-complaint-dark btn-lg hero-complaint" href="/customer-complaint">
-              <Icon name="chat" size={18} />
-              Customer complaint
-            </a>
-            <p className="hero-owner">Vehicle owner? No login needed</p>
+            <div className="laptop">
+              <Image
+                src={dashboard}
+                alt="DMS dashboard with follow-ups, stock, claims and service counts for all branches"
+                className="laptop-screen"
+                sizes="(max-width: 1160px) 90vw, 46vw"
+                placeholder="blur"
+                preload
+              />
+            </div>
           </div>
-          <div className="container hero-visual">
-            <Image src={employeeApp} alt="" className="hero-phone" sizes="(max-width: 720px) 110px, 210px" />
-            <Image
-              src={dashboard}
-              alt="DMS dashboard with follow-ups, stock, claims and service counts for all branches"
-              className="hero-shot"
-              sizes="(max-width: 720px) 94vw, 1000px"
-              placeholder="blur"
-              preload
-            />
-            <Image src={complaintPage} alt="" className="hero-phone hero-phone-owner" sizes="(max-width: 720px) 110px, 210px" />
-          </div>
-          <div className="hero-strip">
-            <ul className="container hero-points">
-              {heroPoints.map((p) => (
-                <li key={p}>
-                  <Icon name="check" size={16} />
-                  {p}
+        </section>
+        <div className="hero-below">
+          <div className="container">
+            <ul className="area-card">
+              {heroAreas.map((a) => (
+                <li key={a.title}>
+                  <span className="area-icon">
+                    <Icon name={a.icon} size={30} />
+                  </span>
+                  <strong>{a.title}</strong>
+                  <span className="area-parts">
+                    {a.parts.map((t) => (
+                      <span key={t}>{t}</span>
+                    ))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <ul className="hero-points">
+              {heroPoints.map((t) => (
+                <li key={t}>
+                  <span>
+                    <Icon name="check" size={16} strokeWidth={2.6} />
+                  </span>
+                  {t}
                 </li>
               ))}
             </ul>
           </div>
-        </section>
+        </div>
 
         {/* SCREENS */}
-        <section id="screens" className="section">
+        <section id="screens" className="section section-screens">
           <div className="container">
             <header className="section-head">
-              <h2>The screens your team works in every day</h2>
-              <p>Real screens of the DMS, filled with sample data.</p>
+              <p className="eyebrow">
+                <Icon name="monitor" size={22} />
+                Product Screens
+              </p>
+              <h2>
+                The screens your <span>team works in every day</span>
+              </h2>
+              <p>Real screens of the DMS, filled with sample data from key modules.</p>
             </header>
             <ScreenTour />
           </div>
@@ -119,7 +155,7 @@ export default function HomePage() {
                 </ul>
                 <a className="btn btn-complaint btn-lg" href="/customer-complaint">
                   <Icon name="chat" size={18} />
-                  Customer complaint
+                  Customer Complaint
                 </a>
               </div>
               <Image src={complaintPage} alt="Customer complaint page with the create and track options" className="phone-shot" sizes="280px" placeholder="blur" />
@@ -128,10 +164,16 @@ export default function HomePage() {
         </section>
 
         {/* MODULES */}
-        <section id="modules" className="section">
+        <section id="modules" className="section section-screens">
           <div className="container">
             <header className="section-head">
-              <h2>Everything a dealership runs on, module by module</h2>
+              <p className="eyebrow">
+                <Icon name="layers" size={22} />
+                DMS Modules
+              </p>
+              <h2>
+                Everything a dealership runs on, <span>module by module</span>
+              </h2>
               <p>
                 Pick an area to see its modules. Every register supports search, filters and Excel
                 export.
@@ -142,38 +184,50 @@ export default function HomePage() {
         </section>
 
         {/* WORKFLOW */}
-        <section id="workflow" className="section section-tint">
+        <section id="workflow" className="section section-screens section-flow">
           <div className="container">
             <header className="section-head">
-              <h2>Follow the vehicle journey and the claim lifecycle</h2>
+              <p className="eyebrow">
+                <Icon name="route" size={22} />
+                Workflow Overview
+              </p>
+              <h2>
+                Follow the vehicle journey and the <span>claim lifecycle</span>
+              </h2>
               <p>Different modules connect the day-to-day activities dealership teams manage.</p>
             </header>
 
-            <div className="flow-block">
-              <h3 className="flow-title">Vehicle and after-sales journey</h3>
-              <ol className="flow">
-                {vehicleJourney.map((s, i) => (
-                  <li key={s.title}>
-                    <span className="flow-step">{i + 1}</span>
-                    <strong>{s.title}</strong>
-                    <span>{s.text}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-
-            <div className="flow-block">
-              <h3 className="flow-title">Claim, credit and communication flow</h3>
-              <ol className="flow">
-                {claimLifecycle.map((s, i) => (
-                  <li key={s.title}>
-                    <span className="flow-step">{i + 1}</span>
-                    <strong>{s.title}</strong>
-                    <span>{s.text}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
+            {flows.map((f) => (
+              <div key={f.title} className="flow-block">
+                <div className="flow-bar">
+                  <span className="flow-bar-icon">
+                    <Icon name={f.icon} size={28} />
+                  </span>
+                  <h3>{f.title}</h3>
+                  <p>{f.note}</p>
+                </div>
+                <ol className="flow">
+                  {f.steps.map((s, i) => (
+                    <li key={s.title}>
+                      <span className="flow-step">{i + 1}</span>
+                      <Icon name={s.icon} size={42} strokeWidth={1.6} className="flow-icon" />
+                      <strong>{s.title}</strong>
+                      <span className="flow-text">{s.text}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ))}
+          </div>
+          <div className="flow-strip">
+            <ul className="container">
+              {flowPoints.map((t) => (
+                <li key={t.text}>
+                  <Icon name={t.icon} size={26} />
+                  {t.text}
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 

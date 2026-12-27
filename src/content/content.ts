@@ -8,6 +8,7 @@
 import type { IconName } from "@/components/site/Icon";
 
 export const navLinks = [
+  { href: "#top", label: "Home" },
   { href: "#screens", label: "Screens" },
   { href: "#modules", label: "Modules" },
   { href: "#workflow", label: "Workflow" },
@@ -20,6 +21,16 @@ export const heroPoints = [
   "Role-based secure access",
   "Excel export on every module",
 ] as const;
+
+/** The six cards under the hero. */
+export const heroAreas: { icon: IconName; title: string; parts: string[] }[] = [
+  { icon: "clipboard", title: "Claims Management", parts: ["Warranty", "FSC", "Accident"] },
+  { icon: "wrench", title: "Service & Job Card", parts: ["Workshop TAT", "Allocation"] },
+  { icon: "rupee", title: "Billing & Finance", parts: ["Vehicle billing", "Credit bills"] },
+  { icon: "car", title: "Vehicle Management", parts: ["Vehicle Master", "PDI", "RTO"] },
+  { icon: "chart", title: "Reports & Analytics", parts: ["Dealer", "Branch", "MIS"] },
+  { icon: "shield", title: "Secure & Role-Based", parts: ["Super Admin", "Dealer", "Branch"] },
+];
 
 export type Area = {
   id: string;
@@ -68,6 +79,7 @@ export const areas: Area[] = [
 ];
 
 export type Module = {
+  icon: IconName;
   title: string;
   lead: string;
   functions: string[];
@@ -77,6 +89,7 @@ export type Module = {
 export const modulesByArea: Record<string, Module[]> = {
   dashboard: [
     {
+      icon: "dashboard",
       title: "Dashboard",
       lead: "A single view of dealership performance, with branch and date filters.",
       functions: [
@@ -88,6 +101,7 @@ export const modulesByArea: Record<string, Module[]> = {
       value: "Summarises operational workload and financial position at a glance.",
     },
     {
+      icon: "chart",
       title: "Dashboard Analytics",
       lead: "See status distribution and monthly trends across key claim workflows.",
       functions: [
@@ -98,6 +112,7 @@ export const modulesByArea: Record<string, Module[]> = {
       value: "Helps managers spot where claims and turnaround work are concentrated.",
     },
     {
+      icon: "clock",
       title: "Service Snapshot & Recent Activity",
       lead: "Daily service visibility and the latest updates across modules.",
       functions: [
@@ -110,6 +125,7 @@ export const modulesByArea: Record<string, Module[]> = {
   ],
   vehicles: [
     {
+      icon: "clipboard",
       title: "PDI & Stock",
       lead: "Capture incoming vehicles and keep clear visibility of unsold stock.",
       functions: [
@@ -121,6 +137,7 @@ export const modulesByArea: Record<string, Module[]> = {
       value: "Improves stock visibility and reduces manual record searching.",
     },
     {
+      icon: "car",
       title: "Vehicle Master",
       lead: "One central register across stock, retail sale / RTO and other dealer sales.",
       functions: [
@@ -132,6 +149,7 @@ export const modulesByArea: Record<string, Module[]> = {
       value: "Creates one searchable reference for vehicle-level information.",
     },
     {
+      icon: "users",
       title: "Sold Vehicles",
       lead: "Retail-sold vehicles with customer, registration and insurance details.",
       functions: [
@@ -143,6 +161,7 @@ export const modulesByArea: Record<string, Module[]> = {
       value: "Makes sold-vehicle follow-up and record retrieval easier.",
     },
     {
+      icon: "swap",
       title: "Other Dealer Sales",
       lead: "Track vehicles transferred from the current dealer to another dealer.",
       functions: [
@@ -153,6 +172,7 @@ export const modulesByArea: Record<string, Module[]> = {
       value: "Keeps inter-dealer vehicle movement traceable and reversible.",
     },
     {
+      icon: "shield",
       title: "Vehicle Insurance",
       lead: "Track insurance validity and maintain renewal and policy details.",
       functions: [
@@ -165,6 +185,7 @@ export const modulesByArea: Record<string, Module[]> = {
   ],
   service: [
     {
+      icon: "calendar",
       title: "Service Tracker",
       lead: "Service schedules, appointments, follow-ups and customer communication.",
       functions: [
@@ -177,6 +198,7 @@ export const modulesByArea: Record<string, Module[]> = {
       value: "Supports customer retention and consistent service follow-up.",
     },
     {
+      icon: "clock",
       title: "TAT Management",
       lead: "Monitor turnaround time from vehicle-in to resolution and delivery.",
       functions: [
@@ -188,6 +210,7 @@ export const modulesByArea: Record<string, Module[]> = {
       value: "Highlights delayed vehicles and supports workshop escalation.",
     },
     {
+      icon: "wrench",
       title: "Motor & Chassis Replacement",
       lead: "Replacement cases from complaint to vehicle delivery.",
       functions: [
@@ -201,6 +224,7 @@ export const modulesByArea: Record<string, Module[]> = {
   ],
   claims: [
     {
+      icon: "shield",
       title: "Warranty Claims",
       lead: "Warranty claims with logistics milestones and credit status.",
       functions: [
@@ -212,6 +236,7 @@ export const modulesByArea: Record<string, Module[]> = {
       value: "Connects claim progress with logistics and financial follow-up.",
     },
     {
+      icon: "clipboard",
       title: "FSC Claims",
       lead: "Free Service Campaign claims with delivery and credit tracking.",
       functions: [
@@ -223,6 +248,7 @@ export const modulesByArea: Record<string, Module[]> = {
       value: "Gives FSC claims a dedicated progress and credit view.",
     },
     {
+      icon: "layers",
       title: "Other Claims",
       lead: "Additional Sales and Service claims with submission and financial status.",
       functions: [
@@ -233,6 +259,7 @@ export const modulesByArea: Record<string, Module[]> = {
       value: "Centralises additional claim activity and outstanding amounts.",
     },
     {
+      icon: "car",
       title: "Accident Claims",
       lead: "From insurance intimation and survey through payment and closure.",
       functions: [
@@ -244,6 +271,7 @@ export const modulesByArea: Record<string, Module[]> = {
       value: "End-to-end visibility of accident claims and insurer / customer balances.",
     },
     {
+      icon: "mail",
       title: "Claim Email Follow-up",
       lead: "One consolidated email for selected pending or partially credited claims.",
       functions: [
@@ -257,6 +285,7 @@ export const modulesByArea: Record<string, Module[]> = {
   ],
   finance: [
     {
+      icon: "rupee",
       title: "Credit Bills",
       lead: "Credit billing, receipts and outstanding balances in one register.",
       functions: [
@@ -270,6 +299,7 @@ export const modulesByArea: Record<string, Module[]> = {
   ],
   reports: [
     {
+      icon: "chart",
       title: "Reports & Analytics",
       lead: "Dedicated reports across claims, billing, TAT, service and replacements.",
       functions: [
@@ -281,6 +311,7 @@ export const modulesByArea: Record<string, Module[]> = {
       value: "A common reporting entry point for dealership reviews.",
     },
     {
+      icon: "chat",
       title: "Support & Tickets",
       lead: "Raise and monitor dealership support issues from inside the DMS.",
       functions: [
@@ -294,22 +325,46 @@ export const modulesByArea: Record<string, Module[]> = {
   ],
 };
 
-export const vehicleJourney = [
-  { title: "PDI & Stock", text: "Vehicle intake and stock" },
-  { title: "Vehicle Master", text: "Central vehicle record" },
-  { title: "Sold / RTO", text: "Retail registration" },
-  { title: "Insurance", text: "Policy validity" },
-  { title: "Service Tracker", text: "Service due schedule" },
-  { title: "TAT", text: "Workshop turnaround" },
-] as const;
+export const flows: {
+  icon: IconName;
+  title: string;
+  note: string;
+  steps: { icon: IconName; title: string; text: string }[];
+}[] = [
+  {
+    icon: "car",
+    title: "Vehicle and after-sales journey",
+    note: "From vehicle intake to service and TAT closure",
+    steps: [
+      { icon: "clipboard", title: "PDI & Stock", text: "Vehicle intake and stock management" },
+      { icon: "car", title: "Vehicle Master", text: "Central vehicle record (chassis, engine, invoice)" },
+      { icon: "fileCheck", title: "Sold / RTO", text: "Retail sale and registration updates" },
+      { icon: "shield", title: "Insurance", text: "Policy details and validity tracking" },
+      { icon: "calendar", title: "Service Tracker", text: "Service history and due schedule" },
+      { icon: "clock", title: "TAT", text: "Workshop turnaround time management" },
+    ],
+  },
+  {
+    icon: "shield",
+    title: "Claim, credit and communication flow",
+    note: "From claim creation to credit, follow-up and reporting",
+    steps: [
+      { icon: "fileAdd", title: "Create Claim", text: "Warranty / FSC / Other / Accident" },
+      { icon: "truck", title: "Update Logistics", text: "SAP RSO, LR and delivery management" },
+      { icon: "rupee", title: "Credit & Payment", text: "Credit, pending and extra value" },
+      { icon: "mail", title: "Email Follow-up", text: "Selected pending / partial claims" },
+      { icon: "chart", title: "Report & Review", text: "Module-wise reporting and export" },
+    ],
+  },
+];
 
-export const claimLifecycle = [
-  { title: "Create Claim", text: "Warranty / FSC / Other / Accident" },
-  { title: "Update Logistics", text: "SAP RSO, LR and delivery" },
-  { title: "Credit & Payment", text: "Credit, pending and extra value" },
-  { title: "Email Follow-up", text: "Selected pending / partial claims" },
-  { title: "Report & Review", text: "Module-wise reporting and export" },
-] as const;
+/** The dark strip that closes the workflow section. */
+export const flowPoints: { icon: IconName; text: string }[] = [
+  { icon: "check", text: "End-to-end vehicle and claim workflow" },
+  { icon: "layers", text: "Connected modules" },
+  { icon: "download", text: "Excel export and detailed reports" },
+  { icon: "clock", text: "TAT visible for every branch" },
+];
 
 export const roles = [
   {
