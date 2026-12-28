@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import type { ActionState } from "@/lib/action-state";
 import { num, type FormValues } from "@/lib/forms";
-import { otherClaimDepartmentFilter } from "@/lib/permissions";
+import { canEditClaimCore, otherClaimDepartmentFilter } from "@/lib/permissions";
 import type { OtherClaim } from "@/lib/types";
 import { assertModule } from "@/server/auth/dal";
 import { audit, changedFields } from "@/server/audit";
@@ -86,10 +86,16 @@ export async function updateOtherClaimAction(id: string, _prev: ActionState, for
     const before = firstDocket(claim);
     const forced = otherClaimDepartmentFilter(user);
     if (forced && claim.claimDepartment !== forced) throw new RuleError("Record not found, or you do not have access to it.");
-    const parsed = parseForm(otherClaimSections(user, !!before.deliveryDate), formData);
+    const parsed = parseForm(otherClaimSections(user, claim), formData);
     if ("state" in parsed) return parsed.state;
     const v = parsed.values;
     if (forced) v.claimDepartment = forced;
+    if (!canEditClaimCore(user)) {
+      // locked fields always keep their stored values for non Super Admin users
+      v.claimDate = claim.claimDate;
+      v.documentsNo = claim.documentsNo || v.documentsNo;
+      v.claimValue = String(claim.claimValue);
+    }
     const e = checks(v);
     v.courierName = await courierSpelling(claim.dealerId, v.courierName);
     const next = data(v);

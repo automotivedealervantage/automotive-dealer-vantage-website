@@ -74,8 +74,8 @@ export async function buildReports(user: SessionUser, sp: SP): Promise<ReportSec
       description: "Other (promotion / activity) claims by branch, with status counts.",
       exportKey: "other-claims",
       href: "/other-claims",
-      columns: [...base, money("claimValue", "Claim value"), money("creditValue", "Credit"), money("pendingValue", "Pending"), money("extraCreditValue", "Extra credit"), num("c_Pending", "Not sent"), num("c_Processing", "Processing"), num("c_Credited", "Credited")],
-      rows: byBranch(rows, ["claimValue", "creditValue", "pendingValue", "extraCreditValue"], { key: "claimStatus", values: ["Pending", "Processing", "Credited"] }),
+      columns: [...base, money("claimValue", "Claim value"), money("creditValue", "Credit"), money("pendingValue", "Pending"), money("extraCreditValue", "Extra credit"), num("c_Pending", "Not sent"), num("c_Processing", "Processing"), num("c_Credited", "Credited"), num("c_Rejected", "Rejected")],
+      rows: byBranch(rows, ["claimValue", "creditValue", "pendingValue", "extraCreditValue"], { key: "claimStatus", values: ["Pending", "Processing", "Credited", "Rejected"] }),
     });
   }
   if (canAccess(user, "accident")) {

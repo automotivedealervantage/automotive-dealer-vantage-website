@@ -3,7 +3,7 @@ import { COURIER_REMARKS_FIELD, DESTINATION_FIELD, REASON_FIELD } from "@/lib/co
 import { todayIST } from "@/lib/dates";
 import { moneyShort } from "@/lib/format";
 import type { FormSection } from "@/lib/forms";
-import { otherClaimDepartmentFilter, type SessionUser } from "@/lib/permissions";
+import { canEditClaimCore, otherClaimDepartmentFilter, type SessionUser } from "@/lib/permissions";
 import { CLAIM_DEPARTMENTS, otherClaimView, stageDays } from "@/lib/rules";
 import type { Column, Row, Stat } from "@/lib/table";
 import type { OtherClaim } from "@/lib/types";
@@ -11,7 +11,7 @@ import { dateFilter, loadScoped, matches, type SP } from "@/server/common";
 import { nameMaps } from "@/server/scope";
 
 export const OTHER_CLAIM_TYPES = ["Sales Promotion", "Exchange Bonus", "Service Camp", "Display Support", "Activity Claim", "Other"] as const;
-export const OTHER_CLAIM_STATUSES = ["Pending", "Processing", "Credited"] as const;
+export const OTHER_CLAIM_STATUSES = ["Pending", "Processing", "Credited", "Rejected"] as const;
 
 const OTHER_TYPE = { field: "claimType", in: ["Other"] };
 const SENT = { field: "claimSent", in: ["Yes"] };
@@ -25,14 +25,16 @@ export function allowedDepartments(user: SessionUser): string[] {
   return only ? [only] : [...CLAIM_DEPARTMENTS];
 }
 
-export function otherClaimSections(user: SessionUser, delivered = false): FormSection[] {
+/** `saved`: claim date, document no. and claim value are Super Admin-only after creation (a missing document no. can still be added). */
+export function otherClaimSections(user: SessionUser, saved?: OtherClaim): FormSection[] {
+  const lock = !!saved && !canEditClaimCore(user);
   const depts = allowedDepartments(user);
   return [
     {
       title: "Claim",
       fields: [
-        { name: "claimDate", label: "Claim date", type: "date", required: true, notFuture: true },
-        { name: "documentsNo", label: "Document no.", uppercase: true, maxLength: 40 },
+        { name: "claimDate", label: "Claim date", type: "date", required: true, notFuture: true, readOnly: lock },
+        { name: "documentsNo", label: "Document no.", uppercase: true, maxLength: 40, readOnly: lock && !!saved.documentsNo },
         { name: "claimType", label: "Claim type", type: "select", options: OTHER_CLAIM_TYPES, required: true },
         { name: "claimTypeOther", label: "Other claim type", maxLength: 80, showIf: OTHER_TYPE, requiredIf: OTHER_TYPE },
         { name: "claimDepartment", label: "Department", type: "select", options: depts, required: true, readOnly: depts.length === 1 },
@@ -43,7 +45,7 @@ export function otherClaimSections(user: SessionUser, delivered = false): FormSe
     {
       title: "Submission",
       fields: [
-        { name: "claimValue", label: "Claim value (₹)", type: "money", required: true, min: 0.01 },
+        { name: "claimValue", label: "Claim value (₹)", type: "money", required: true, min: 0.01, readOnly: lock },
         { name: "claimSent", label: "Claim sent to company", type: "select", options: ["No", "Yes"], required: true },
         { name: "claimSentDate", label: "Claim sent date", type: "date", notFuture: true, showIf: SENT, requiredIf: SENT },
         { name: "courierName", label: "Courier company", maxLength: 80, suggest: true, showIf: SENT, requiredIf: SENT },
@@ -52,7 +54,7 @@ export function otherClaimSections(user: SessionUser, delivered = false): FormSe
         { ...DESTINATION_FIELD, showIf: SENT },
         { ...COURIER_REMARKS_FIELD, showIf: SENT },
         { name: "deliveryDate", label: "Delivery date", type: "date", notFuture: true, showIf: SENT, hint: "When the papers reached the company." },
-        ...(delivered ? [REASON_FIELD] : []),
+        ...(saved?.deliveryDate ? [REASON_FIELD] : []),
       ],
     },
     {
@@ -144,7 +146,7 @@ export async function listOtherClaims(user: SessionUser, sp: SP): Promise<{ rows
   const by = (s: string) => list.filter((x) => x.v.claimStatus === s).length;
   const stats: Stat[] = [
     { label: "Other claims", value: String(list.length), tone: "blue", sub: `Value ${moneyShort(sum((x) => x.c.claimValue))}` },
-    { label: "Credited", value: moneyShort(sum((x) => x.c.creditValue)), tone: "green", sub: `${by("Credited")} credited` },
+    { label: "Credited", value: moneyShort(sum((x) => x.c.creditValue)), tone: "green", sub: `${by("Credited")} credited · ${by("Rejected")} rejected` },
     { label: "Pending value", value: moneyShort(sum((x) => x.v.pendingValue)), tone: "orange", sub: `${by("Pending")} not sent · ${by("Processing")} processing` },
     { label: "Extra credit", value: moneyShort(sum((x) => x.v.extraCreditValue)), tone: "teal" },
   ];

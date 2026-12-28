@@ -18,8 +18,8 @@ export default async function OtherClaimsPage({ searchParams }: { searchParams: 
       title="Other Claim"
       description={
         depts.length === 1
-          ? `Promotion, activity and other company claims of the ${depts[0]} department. Status: Pending (not sent), Processing (sent), Credited (nothing pending).`
-          : "Promotion, activity and other company claims for Sales and Service. Status: Pending (not sent), Processing (sent), Credited (nothing pending)."
+          ? `Promotion, activity and other company claims of the ${depts[0]} department. Status: Pending (not sent), Processing (sent), Credited (nothing pending), Rejected (nothing paid).`
+          : "Promotion, activity and other company claims for Sales and Service. Status: Pending (not sent), Processing (sent), Credited (nothing pending), Rejected (nothing paid)."
       }
       path="/other-claims"
       sp={sp}

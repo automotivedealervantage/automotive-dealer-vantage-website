@@ -6,7 +6,7 @@ import { Badge, Card, PageHeader, SavedNotice } from "@/components/ui";
 import { DELIVERY_CONFIRM } from "@/lib/courier";
 import { formatDate, todayIST } from "@/lib/dates";
 import { valuesFrom } from "@/lib/forms";
-import { canAccess, otherClaimDepartmentFilter } from "@/lib/permissions";
+import { canAccess, canEditClaimCore, otherClaimDepartmentFilter } from "@/lib/permissions";
 import { otherClaimView } from "@/lib/rules";
 import { requireModule } from "@/server/auth/dal";
 import { readSP } from "@/server/common";
@@ -27,7 +27,7 @@ export default async function OtherClaimPage({ params, searchParams }: { params:
   if (dept && claim.claimDepartment !== dept) notFound();
   const [names, courierNames] = await Promise.all([nameMaps(), courierOptions(user, claim.dealerId)]);
   const view = otherClaimView(claim, todayIST());
-  const sections = otherClaimSections(user, !!claim.deliveryDate);
+  const sections = otherClaimSections(user, claim);
   return (
     <>
       <PageHeader
@@ -40,7 +40,7 @@ export default async function OtherClaimPage({ params, searchParams }: { params:
         back={{ href: "/other-claims", label: "Other Claim" }}
       />
       <SavedNotice sp={sp} text="Other claim created." />
-      <Card title="Update other claim">
+      <Card title="Update other claim" description={canEditClaimCore(user) ? undefined : "Claim date, document no. and claim value can only be corrected by Super Admin."}>
         <EntityForm sections={sections} calc="otherClaim" defaults={{ ...valuesFrom(sections, claim), branchId: claim.branchId }} action={updateOtherClaimAction.bind(null, claim.id)} dynamicOptions={{ courierName: courierNames }} confirm={DELIVERY_CONFIRM} submitLabel="Save claim" />
       </Card>
       {claim.claimSent === "Yes" && (

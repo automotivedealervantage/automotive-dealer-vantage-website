@@ -94,7 +94,7 @@ export async function collectAlerts(user: SessionUser, sp: SP): Promise<Alert[]>
     for (const c of rows) {
       if (dept && c.claimDepartment !== dept) continue;
       const v = otherClaimView(c, today);
-      if (v.claimStatus === "Credited") continue;
+      if (v.pendingValue <= 0) continue;
       const since = c.claimSent === "Yes" ? c.claimSentDate : c.claimDate;
       push({
         id: `other:${c.id}`,

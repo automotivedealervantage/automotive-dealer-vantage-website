@@ -213,7 +213,7 @@ export function resolveDelivery(deliveryStatus: string, deliveryDate: string): {
 export function otherClaimView(c: OtherClaim, today = todayIST()) {
   const pendingValue = claimPending(c.claimValue, c.creditValue, c.rejectionValue);
   const extraCreditValue = claimExtraCredit(c.claimValue, c.creditValue, c.rejectionValue);
-  const claimStatus = pendingValue <= 0 ? "Credited" : c.claimSent === "Yes" ? "Processing" : "Pending";
+  const claimStatus = pendingValue <= 0 ? (c.creditValue <= 0 && c.rejectionValue > 0 ? "Rejected" : "Credited") : c.claimSent === "Yes" ? "Processing" : "Pending";
   let noOfDays = 0;
   if (c.claimSent === "Yes" && isValidDate(c.claimSentDate)) {
     const end = c.creditDate && isValidDate(c.creditDate) ? c.creditDate : today;
