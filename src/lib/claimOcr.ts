@@ -93,7 +93,7 @@ export interface OcrHit {
   /** the paper has another value too, e.g. the invoice date beside the claim date */
   other?: string;
 }
-export type ClaimField = "invoiceDate" | "sapRsoNo" | "claimValue" | "courierName" | "lrNo" | "lrDate" | "partsAmount" | "labourAmount";
+export type ClaimField = "invoiceDate" | "sapRsoNo" | "claimValue" | "courierName" | "lrNo" | "lrDate" | "partsAmount" | "labourAmount" | "documentsNo";
 
 const LR = String.raw`(?:l\.?\s?r\.?|docket|awb|consignment|c\/n|g\.?r\.?)`;
 const NO = String.raw`\s*(?:no|num|number|#)\b\.?`;
@@ -120,6 +120,13 @@ const LABELS: [ClaimField | null, RegExp][] = [
   ["invoiceDate", re(String.raw`dated?\b`)],
   ["courierName", re(String.raw`(?:courier|transporter?|carrier)(?:\s*(?:company|name|partner|by))?(?=\s*[:\-])|(?:courier|transporter)\s*(?:company|name)|transporter(?=\s+(?!no|id|code|gst|copy|date|details?)[a-z]{2})|(?:sent|dispatched)\s*(?:by|through|via)`)],
   [null, re(String.raw`(?:invoice|claim|bill|po|gstin?|job\s*card|dealer|branch|phone|mobile|pin|hsn|remarks?|state|code)(?:\s*(?:no|code|name)\b\.?)?(?=\s*[:\-])|(?:invoice|claim|bill|job\s*card|dealer|gst)\s*(?:no|code|name)\b|qty|quantity|rate|c?gst|sgst|igst|tax(?:able)?\s*(?:value|amount)?`)],
+];
+/** Other Claim papers: their own number, which on Warranty / FSC papers is only the end of the value before it. */
+const OTHER_LABELS: typeof LABELS = [
+  ["documentsNo", re(String.raw`(?:documents?|doc)\b\.?${NO}`)],
+  ["documentsNo", re(String.raw`(?:claim|ref(?:erence)?)\b\.?${NO}`)],
+  ["documentsNo", re(String.raw`(?:invoice|inv|bill|(?:debit|credit)\s*note)\b\.?${NO}`)],
+  ...LABELS,
 ];
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -184,6 +191,7 @@ const READ: Record<ClaimField, (text: string, couriers: string[]) => string> = {
   labourAmount: readMoney,
   sapRsoNo: readRef,
   lrNo: readRef,
+  documentsNo: readRef,
   courierName: readCourier,
 };
 
@@ -209,9 +217,9 @@ function layout(line: OcrLine) {
   return { text, at };
 }
 
-function labelsOf(text: string): Label[] {
+function labelsOf(text: string, labels: typeof LABELS): Label[] {
   const out: Label[] = [];
-  LABELS.forEach(([field, pattern], rank) => {
+  labels.forEach(([field, pattern], rank) => {
     for (const m of text.matchAll(pattern)) {
       const start = m.index;
       const end = start + m[0].length;
@@ -222,12 +230,13 @@ function labelsOf(text: string): Label[] {
   return out.sort((a, b) => a.start - b.start);
 }
 
-export function readClaim(lines: OcrLine[], opts: { today: string; couriers?: string[] }): Partial<Record<ClaimField, OcrHit>> {
+export function readClaim(lines: OcrLine[], opts: { today: string; couriers?: string[]; otherClaim?: boolean }): Partial<Record<ClaimField, OcrHit>> {
   const couriers = opts.couriers ?? [];
+  const labels = opts.otherClaim ? OTHER_LABELS : LABELS;
   const found: Partial<Record<ClaimField, (OcrHit & { rank: number })[]>> = {};
   const rows = lines.map((l) => {
     const { text, at } = layout(l);
-    return { ...l, text, at, labels: labelsOf(text) };
+    return { ...l, text, at, labels: labelsOf(text, labels) };
   });
   const add = (label: Label, value: string, line: number, place: OcrHit["label"], rank = label.rank, doubt = false) => {
     const field = label.field!;
@@ -247,7 +256,7 @@ export function readClaim(lines: OcrLine[], opts: { today: string; couriers?: st
       const own = row.text.slice(label.end, next?.start);
       const lineEnd = row.words[next ? Math.max(row.at[next.start] - 1, row.at[label.start]) : row.words.length - 1].x1;
       // the taxable value, tax and amount columns: the biggest, to be checked
-      const totals = LABELS[label.rank][1] === TOTAL_ROW ? moneyIn(own) : [];
+      const totals = labels[label.rank][1] === TOTAL_ROW ? moneyIn(own) : [];
       if (add(label, totals.length > 1 ? String(Math.max(...totals)) : READ[label.field](own, couriers), i, { line: i, x0, x1: lineEnd }, label.rank, totals.filter((n) => n % 1).length > 1)) return;
       const before = row.labels[n - 1];
       const left = before ? (row.words[row.at[before.end - 1]].x1 + x0) / 2 : x0 - (x1 - x0);
@@ -265,7 +274,7 @@ export function readClaim(lines: OcrLine[], opts: { today: string; couriers?: st
           .join(" ");
         // a date can break too: "21-Dec-" above "2026"
         const value = READ[label.field](text, couriers) || (READ[label.field] === readDate ? readDate(`${own} ${text}`) : "");
-        if (add(label, value, j, { line: i, x0: Math.max(left, 0), x1: right }, READ[label.field] === readMoney ? label.rank + LABELS.length : label.rank)) return;
+        if (add(label, value, j, { line: i, x0: Math.max(left, 0), x1: right }, READ[label.field] === readMoney ? label.rank + labels.length : label.rank)) return;
       }
     });
   });

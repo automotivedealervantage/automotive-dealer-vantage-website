@@ -27,6 +27,7 @@ export default async function NewOtherClaimPage() {
           action={createOtherClaimAction}
           dynamicOptions={{ courierName: courierNames }}
           confirm={DELIVERY_CONFIRM}
+          claimScan
           submitLabel="Create claim"
           cancelHref="/other-claims"
         />

@@ -322,7 +322,7 @@ export function EntityForm({
   const errors = state.fieldErrors ?? {};
   const [lookupNote, setLookupNote] = useState("");
   const presetOf = (v?: string) => presets?.values[(v ?? "").trim().replace(/\s+/g, " ").toUpperCase()] ?? {};
-  const filled = useRef<Set<string>>(new Set(Object.entries(presetOf(presets && defaults[presets.field])).flatMap(([k, v]) => (v && defaults[k] === v ? [k] : []))));
+  const filled = useRef<Set<string>>(new Set(Object.entries(presetOf(presets && defaults[presets.field])).flatMap(([k, v]) => (v && defaults[k] === v ? [k] : [])).concat(claimScan ? Object.keys(defaults) : [])));
   const lookupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLookup = useRef("");
   const [plateNote, setPlateNote] = useState("");
@@ -418,12 +418,12 @@ export function EntityForm({
     });
   }
 
-  /** Values read from a claim paper or a preset: what was typed stays; what an earlier paper filled goes. */
+  /** Values read from a claim paper or a preset: what was typed stays; what an earlier paper filled goes (back to the default). */
   function fillFrom(read: FormValues) {
     const earlier = new Set(filled.current);
     const fills = Object.entries(read).filter(([field]) => earlier.has(field) || !values[field]);
-    filled.current = new Set(fills.map(([field]) => field));
-    setValues((prev) => ({ ...prev, ...Object.fromEntries([...earlier].map((field) => [field, ""])), ...Object.fromEntries(fills) }));
+    filled.current = new Set([...(claimScan ? earlier : []), ...fills.map(([field]) => field)]);
+    setValues((prev) => ({ ...prev, ...Object.fromEntries([...earlier].map((field) => [field, (claimScan && defaults[field]) || ""])), ...Object.fromEntries(fills) }));
   }
 
   /** Vehicle found from its number plate: its numbers replace what is there, other typed values stay. */

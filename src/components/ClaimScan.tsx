@@ -19,7 +19,8 @@ const SIDE = 2400;
 type Line = ReturnType<typeof toLines>[number] & { page: number };
 interface Result {
   name: string;
-  hits: Partial<Record<ClaimField, OcrHit & { crop: string }>>;
+  /** by the name of the form field */
+  hits: Partial<Record<string, OcrHit & { crop: string }>>;
   text: string;
   /** to choose the claim value from when it was not recognised */
   amounts: string[];
@@ -50,7 +51,8 @@ function cropOf(page: HTMLCanvasElement, hit: OcrHit, lines: Line[]) {
 export function ClaimScan({ fields, values, couriers, onRead, onUse }: { fields: FieldDef[]; values: FormValues; couriers: string[]; onRead: (values: FormValues) => void; onUse: (field: string, value: string) => void }) {
   // the FSC tax invoice (the form with parts / labour) never carries courier or LR details
   const isFsc = fields.some((f) => f.name === "partsAmount");
-  const wanted = fields.filter((f) => ["invoiceDate", "sapRsoNo", "claimValue", "partsAmount", "labourAmount", ...(isFsc ? [] : ["courierName", "lrNo", "lrDate"])].includes(f.name));
+  const isOther = fields.some((f) => f.name === "documentsNo");
+  const wanted = fields.filter((f) => ["invoiceDate", "claimDate", "documentsNo", "sapRsoNo", "claimValue", "partsAmount", "labourAmount", ...(isFsc ? [] : ["courierName", "lrNo", "lrDate"])].includes(f.name));
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result | null>(null);
@@ -169,13 +171,21 @@ export function ClaimScan({ fields, values, couriers, onRead, onUse }: { fields:
         pages.push(r.canvas);
       }
       const names = new Set(wanted.map((f) => f.name));
-      const hits = Object.fromEntries(
-        Object.entries(readClaim(lines, { today: todayIST(), couriers }))
+      const found: Partial<Record<ClaimField, OcrHit>> = readClaim(lines, { today: todayIST(), couriers, otherClaim: isOther });
+      // an Other Claim has courier details only once it was sent, which a docket no. on the paper shows
+      if (isOther && !found.lrNo) {
+        delete found.courierName;
+        delete found.lrDate;
+      }
+      const hits: Result["hits"] = Object.fromEntries(
+        Object.entries(found)
+          .map(([field, hit]) => [isOther && field === "invoiceDate" ? "claimDate" : field, hit] as const)
           .filter(([field]) => names.has(field))
           .map(([field, hit]) => [field, { ...hit, crop: cropOf(pages[lines[hit.line].page], hit, lines) }]),
       );
       setResult({ name: file.name, hits, amounts: hits.claimValue && !hits.claimValue.unsure ? [] : amountsOf(lines), text: lines.map((l) => l.words.map((w) => w.text).join(" ")).join("\n"), scanned, morePages });
-      latest.current(Object.fromEntries(Object.entries(hits).map(([field, hit]) => [field, hit.value])));
+      const read: FormValues = Object.fromEntries(Object.entries(hits).map(([field, hit]) => [field, hit!.value]));
+      latest.current(isOther && read.lrNo ? { ...read, claimSent: "Yes", ...(read.lrDate ? { claimSentDate: read.lrDate } : {}) } : read);
     } catch (e) {
       console.error(e);
       // a reader that failed to start is started again next time
@@ -188,7 +198,7 @@ export function ClaimScan({ fields, values, couriers, onRead, onUse }: { fields:
 
   const drop = useFileDrop((files) => void read(files[0], 0), !!progress);
   const show = (f: FieldDef, v: string) => (f.type === "date" ? formatDate(v) : f.type === "money" ? money(Number(v)) : v);
-  const missing = result ? wanted.filter((f) => !result.hits[f.name as ClaimField]) : [];
+  const missing = result ? wanted.filter((f) => !result.hits[f.name] && !(isOther && !result.hits.lrNo && ["courierName", "lrNo", "lrDate"].includes(f.name))) : [];
 
   return (
     <div className="form-section">
@@ -237,7 +247,7 @@ export function ClaimScan({ fields, values, couriers, onRead, onUse }: { fields:
                   </thead>
                   <tbody>
                     {wanted.map((f) => {
-                      const hit = result.hits[f.name as ClaimField];
+                      const hit = result.hits[f.name];
                       if (!hit) return null;
                       return (
                         <tr key={f.name}>
