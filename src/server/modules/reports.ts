@@ -146,8 +146,8 @@ export async function buildReports(user: SessionUser, sp: SP): Promise<ReportSec
       description: "Vehicle Master by branch and status (billing date filter).",
       exportKey: "vehicles",
       href: "/vehicles",
-      columns: [...base, num("c_STOCK", "Stock"), num("c_SOLD", "Retail sold"), num("c_OTHER DEALER SOLD", "Other dealer")],
-      rows: byBranch(rows, [], { key: "status", values: ["STOCK", "SOLD", "OTHER DEALER SOLD"] }),
+      columns: [...base, num("c_STOCK", "Stock"), num("c_DELIVERED", "Delivered, not billed"), num("c_SOLD", "Retail sold"), num("c_OTHER DEALER SOLD", "Other dealer")],
+      rows: byBranch(rows, [], { key: "status", values: ["STOCK", "DELIVERED", "SOLD", "OTHER DEALER SOLD"] }),
     });
   }
   return out;

@@ -78,10 +78,11 @@ export function toneFor(value: string | null | undefined): Tone {
       "satisfied",
       "present",
       "punched in",
+      "available",
     ].includes(v)
   )
     return "green";
-  if (["rejected", "expired", "breached", "overdue", "critical", "failed", "inactive", "high", "wrong number", "cancelled", "detractors", "dissatisfied", "absent", "missing punch out"].includes(v) || v.startsWith("appointment missed"))
+  if (["rejected", "expired", "breached", "overdue", "critical", "failed", "inactive", "high", "wrong number", "cancelled", "detractors", "dissatisfied", "absent", "missing punch out", "cancelled / returned"].includes(v) || v.startsWith("appointment missed"))
     return "red";
   if (
     [
@@ -106,6 +107,9 @@ export function toneFor(value: string | null | undefined): Tone {
       "unallocated",
       "passives",
       "half day",
+      "dp pending",
+      "finance credit pending",
+      "allotted / pending delivery",
     ].includes(v)
   )
     return "orange";

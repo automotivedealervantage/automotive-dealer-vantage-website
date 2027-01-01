@@ -181,6 +181,9 @@ export interface Vehicle extends ScopedRecord {
   receivingDealerName: string;
   receivingDealerLocation: string;
   dealerSaleDate: string;
+  /** active Vehicle Allotment; `status` stays STOCK until the vehicle is billed */
+  allotmentId?: string;
+  allotmentStatus?: AllotmentStatus | "";
 }
 
 export type ClaimType = "Warranty" | "FSC";
@@ -1177,6 +1180,8 @@ export interface AppSetting extends BaseRecord {
   lastAlertRun?: string;
   /** global complaint groups and types (id "complaintMasters") */
   complaintGroups?: ComplaintGroup[];
+  /** last finance case / allotment number of a month (ids "financeCaseSeries_<dealerId>_<MMYY>", "allotmentSeries_<dealerId>_<MMYY>") */
+  lastSerial?: number;
   /** last complaint number of a year (id "complaintSeries_<year>") */
   lastComplaintSerial?: number;
   /** last vendor warranty letter number (id "warrantyLetterSeries_<dealerId>_<TYRE|AUX>_<fy>") */
@@ -1506,6 +1511,92 @@ export interface VehicleSale extends ScopedRecord {
   history: { at: string; by: string; changes: string[] }[];
 }
 
+/** One line of an automatic history: written by the server, never changed. */
+export interface HistoryEvent {
+  at: string;
+  by: string;
+  event: string;
+  details: string;
+}
+
+export type FinanceCaseStatus = "Open" | "DP Pending" | "Finance Credit Pending" | "Closed" | "Cancelled" | "Rejected";
+
+export interface FinancePayment {
+  at: string;
+  by: string;
+  kind: "DP" | "Finance";
+  type: "Opening credit" | "Receipt" | "Reversal / Refund";
+  amount: number;
+  mode: string;
+  reference: string;
+  /** remarks of a receipt, reason of a reversal */
+  remarks: string;
+}
+
+/** Vehicle Finance Tracker: one customer's sale finance. It has no frame number; the vehicle comes with the allotment. */
+export interface FinanceCase extends ScopedRecord {
+  /** VFT-MMYY-0001, one series per dealer and month */
+  caseNo: string;
+  customerName: string;
+  fatherName: string;
+  mobile: string;
+  vehicleType: string;
+  executiveId: string;
+  executiveName: string;
+  remarks: string;
+  /** a name of the billing Financier master */
+  financeCompany: string;
+  /** 0 until the financial details are entered */
+  totalValue: number;
+  dpShare: number;
+  financeShare: number;
+  /** totals of `payments` */
+  dpCredit: number;
+  financeCredit: number;
+  fiStatus: "FI Not Done" | "FI Done";
+  financialRemarks: string;
+  status: FinanceCaseStatus;
+  /** day (IST) it was closed, cancelled or rejected; the case age stops there */
+  endedOn: string;
+  endReason: string;
+  /** the active allotment, "" when none */
+  allotmentId: string;
+  payments: FinancePayment[];
+  notes: { at: string; by: string; text: string }[];
+  history: HistoryEvent[];
+}
+
+export type AllotmentStatus = "Allotted / Pending Delivery" | "Delivered" | "Invoiced" | "Cancelled / Returned";
+
+/** A stock vehicle allotted to a finance case. Kept in the vehicle's branch; customer details are a copy. */
+export interface VehicleAllotment extends ScopedRecord {
+  /** VA-MMYY-0001, one series per dealer and month */
+  allotmentNo: string;
+  vehicleId: string;
+  chassisNo: string;
+  engineNo: string;
+  modelDescription: string;
+  caseId: string;
+  caseNo: string;
+  customerName: string;
+  fatherName: string;
+  mobile: string;
+  vehicleType: string;
+  financeCompany: string;
+  executiveName: string;
+  /** branch of the finance case */
+  caseBranchName: string;
+  status: AllotmentStatus;
+  deliveryDate: string;
+  // filled by the Tax Invoice of Vehicle Billing
+  saleId: string;
+  invoiceNo: string;
+  invoiceType: string;
+  invoicedAt: string;
+  returned?: { at: string; by: string; reason: string; physicalReturn: boolean; creditNoteNo: string };
+  history: HistoryEvent[];
+}
+
 export interface ComplaintNumber extends BaseRecord {
   complaintId: string;
 }
@@ -1652,6 +1743,8 @@ export interface CollectionMap {
   complaintNumbers: ComplaintNumber;
   billingMasters: BillingMaster;
   vehicleSales: VehicleSale;
+  financeCases: FinanceCase;
+  vehicleAllotments: VehicleAllotment;
   warrantyRecipients: WarrantyRecipient;
   warrantyLetters: WarrantyLetter;
   rejectionLetters: RejectionLetter;

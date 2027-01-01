@@ -179,6 +179,7 @@ const rto: Processor = async (rows, { user, dealer }) => {
         results.push(ok(r.row, chassisNo, "Skipped", "Vehicle is already SOLD; not updated again."));
         continue;
       }
+      if (vehicle.allotmentId) throw new RowError("Vehicle is allotted to a customer. Sell it through Vehicle Billing, or cancel its allotment first.");
       if (vehicle.billingDate && registrationDate < vehicle.billingDate) throw new RowError("Registration Date cannot be before the TVSM billing date.");
       let customerType = "";
       if (customerTypeRaw) {
@@ -189,7 +190,7 @@ const rto: Processor = async (rows, { user, dealer }) => {
 
       await store.transaction(async (tx) => {
         const current = await tx.get("vehicles", vehicle.id);
-        if (!current || current.status !== "STOCK") throw new RowError("Vehicle is no longer in STOCK.");
+        if (!current || current.status !== "STOCK" || current.allotmentId) throw new RowError("Vehicle is no longer in STOCK.");
         const updated = await tx.update("vehicles", vehicle.id, {
           status: "SOLD",
           customerName,

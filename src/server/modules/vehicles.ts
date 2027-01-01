@@ -3,12 +3,20 @@ import type { FieldDef, FormSection, Option } from "@/lib/forms";
 import { canAccess, type SessionUser } from "@/lib/permissions";
 import { insuranceStatus, INSURANCE_STATUSES, serviceDueDates, serviceType } from "@/lib/rules";
 import type { Column, Row, Stat } from "@/lib/table";
+import { PENDING_DELIVERY } from "@/lib/vehicleFinance";
 import type { Branch, StockLocation, Vehicle } from "@/lib/types";
 import { dateFilter, loadScoped, matches, RuleError, type SP } from "@/server/common";
 import { nameMaps } from "@/server/scope";
 import { getStore, type DataStore } from "@/server/store";
 
-export const VEHICLE_STATUSES = ["STOCK", "SOLD", "OTHER DEALER SOLD"] as const;
+export const VEHICLE_STATUSES = ["STOCK", "DELIVERED", "SOLD", "OTHER DEALER SOLD"] as const;
+
+/** Status shown: a vehicle delivered under an allotment is no longer stock, though it is billed later. */
+export const shownStatus = (v: Vehicle): string => (v.status === "STOCK" && v.allotmentStatus === "Delivered" ? "DELIVERED" : v.status);
+
+export const STOCK_VIEWS = ["Available", PENDING_DELIVERY, "Delivered", "Invoiced"] as const;
+
+const stockStatus = (v: Vehicle): string => v.allotmentStatus || (v.status === "STOCK" ? "Available" : "");
 
 export const STOCK_AGE_BANDS = ["Up to 30 days", "31-60 days", "Over 60 days"] as const;
 
@@ -169,6 +177,7 @@ export const stockColumns: Column[] = [
   { key: "modelDescription", label: "Model" },
   { key: "billingDate", label: "Billing date", type: "date" },
   { key: "ageDays", label: "Stock age", type: "days" },
+  { key: "stockStatus", label: "Status", type: "badge" },
   { key: "stockLocation", label: "Location" },
   { key: "purchaseType", label: "Purchase" },
   { key: "purchaseDealer", label: "Purchased from" },
@@ -241,7 +250,8 @@ function baseRow(v: Vehicle, names: Awaited<ReturnType<typeof nameMaps>>, today:
     purchaseDealerCode: v.purchaseDealerCode ?? "",
     purchaseDealerCity: v.purchaseDealerCity ?? "",
     purchaseDealer: v.purchaseType === "DEALER" ? [v.purchaseDealerCode, v.purchaseDealerName, v.purchaseDealerCity].filter(Boolean).join(" · ") : "TVSM",
-    status: v.status,
+    status: shownStatus(v),
+    stockStatus: stockStatus(v),
     remark: v.remark,
     customerName: v.customerName,
     mobileNo: v.mobileNo,
@@ -271,10 +281,11 @@ export async function listVehicles(user: SessionUser, sp: SP, view: VehicleView,
   let list = all;
   if (view === "sold" || view === "insurance") list = list.filter((v) => v.status === "SOLD");
   if (view === "transfer") list = list.filter((v) => v.status === "OTHER DEALER SOLD");
-  if (view === "stock") list = list.filter((v) => v.status === "STOCK");
+  // active stock, or the status chosen in the filter
+  if (view === "stock") list = list.filter((v) => (sp.status ? stockStatus(v) === sp.status : shownStatus(v) === "STOCK"));
   if (view === "stock" && sp.location) list = list.filter((v) => v.stockLocation === sp.location);
   if (view === "stock" && sp.age) list = list.filter((v) => stockAgeBand(v, today) === sp.age);
-  if (view === "all" && sp.status) list = list.filter((v) => v.status === sp.status);
+  if (view === "all" && sp.status) list = list.filter((v) => shownStatus(v) === sp.status);
   if (view === "insurance" && sp.insurance) list = list.filter((v) => insuranceStatus(v, today) === sp.insurance);
   if (sp.purchase) list = list.filter((v) => v.purchaseType === sp.purchase);
   const dateOf = (v: Vehicle) => (view === "sold" ? v.registrationDate : view === "transfer" ? v.dealerSaleDate : view === "insurance" ? v.insuranceExpiryDate : v.billingDate);
@@ -289,18 +300,20 @@ export async function listVehicles(user: SessionUser, sp: SP, view: VehicleView,
   if (view === "all") {
     stats = [
       { label: "Total vehicles", value: String(all.length), tone: "blue" },
-      { label: "In stock", value: String(all.filter((v) => v.status === "STOCK").length), tone: "orange", href: "/vehicles?status=STOCK" },
+      { label: "In stock", value: String(all.filter((v) => shownStatus(v) === "STOCK").length), tone: "orange", href: "/vehicles?status=STOCK" },
+      { label: "Delivered, not billed", value: String(all.filter((v) => shownStatus(v) === "DELIVERED").length), tone: "teal", href: "/vehicles?status=DELIVERED" },
       { label: "Retail sold", value: String(all.filter((v) => v.status === "SOLD").length), tone: "green", href: canAccess(user, "soldVehicles") ? "/vehicles/sold" : "/vehicles?status=SOLD" },
       { label: "Other dealer sold", value: String(all.filter((v) => v.status === "OTHER DEALER SOLD").length), tone: "purple", href: canAccess(user, "otherDealerSale") ? "/vehicles/other-dealer-sales" : undefined },
     ];
   } else if (view === "stock") {
-    const stock = all.filter((v) => v.status === "STOCK");
+    const stock = all.filter((v) => shownStatus(v) === "STOCK");
     const band = (b: string) => stock.filter((v) => stockAgeBand(v, today) === b).length;
     stats = [
       { label: "Vehicles in stock", value: String(stock.length), tone: "blue" },
       { label: "Up to 30 days", value: String(band(STOCK_AGE_BANDS[0])), tone: "green", href: `/vehicles/stock?age=${encodeURIComponent(STOCK_AGE_BANDS[0])}` },
       { label: "31-60 days", value: String(band(STOCK_AGE_BANDS[1])), tone: "orange", href: `/vehicles/stock?age=${encodeURIComponent(STOCK_AGE_BANDS[1])}` },
       { label: "Over 60 days", value: String(band(STOCK_AGE_BANDS[2])), tone: "red", href: `/vehicles/stock?age=${encodeURIComponent(STOCK_AGE_BANDS[2])}` },
+      { label: "Allotted vehicles", value: String(stock.filter((v) => v.allotmentStatus).length), tone: "purple", sub: "awaiting delivery", href: `/vehicles/stock?status=${encodeURIComponent(PENDING_DELIVERY)}` },
     ];
   } else if (view === "insurance" || view === "sold") {
     const sold = all.filter((v) => v.status === "SOLD");
@@ -348,6 +361,16 @@ export async function assertServiceBranch(v: Vehicle, branchId: string): Promise
   return branch;
 }
 
+/** Removes a vehicle from the Service Tracker, only while no service work is recorded on it. */
+export async function removeUntouchedTracker(tx: DataStore, serviceVehicleId: string, so: string): Promise<void> {
+  const [entries, calls] = [await tx.list("serviceEntries", { vehicleId: serviceVehicleId }), await tx.list("serviceCalls", { vehicleId: serviceVehicleId })];
+  if (calls.length || entries.some((e) => e.completedDate || e.appointmentDate || e.remarks)) {
+    throw new RuleError(`Calls, appointments or services are already recorded for this vehicle in Service Tracker, so ${so}.`);
+  }
+  for (const e of entries) await tx.remove("serviceEntries", e.id);
+  await tx.remove("serviceVehicles", serviceVehicleId);
+}
+
 /**
  * After a successful RTO update the vehicle appears in the Service Tracker of its service branch
  * exactly once, with sale date = registration date and services 1-6.
@@ -374,12 +397,7 @@ export async function syncServiceTracker(tx: DataStore, v: Vehicle): Promise<"cr
   };
   if (existing && existing.branchId !== branchId) {
     // records are stored under their branch, so the untouched tracker is made again there
-    const [entries, calls] = [await tx.list("serviceEntries", { vehicleId: existing.id }), await tx.list("serviceCalls", { vehicleId: existing.id })];
-    if (calls.length || entries.some((e) => e.completedDate || e.appointmentDate || e.remarks)) {
-      throw new RuleError("Calls, appointments or services are already recorded for this vehicle in Service Tracker, so its service branch cannot be changed.");
-    }
-    for (const e of entries) await tx.remove("serviceEntries", e.id);
-    await tx.remove("serviceVehicles", existing.id);
+    await removeUntouchedTracker(tx, existing.id, "its service branch cannot be changed");
   } else if (existing) {
     await tx.update("serviceVehicles", existing.id, data);
     if (existing.saleDate !== v.registrationDate) {

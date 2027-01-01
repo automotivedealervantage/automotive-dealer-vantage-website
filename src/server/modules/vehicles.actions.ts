@@ -11,6 +11,7 @@ import { assertModule, assertSuperAdmin } from "@/server/auth/dal";
 import { audit, changedFields } from "@/server/audit";
 import { assertCustomerType, deleteRecords, fail, getOwned, guarded, parseForm, RuleError, writeScope } from "@/server/common";
 import { getStore } from "@/server/store";
+import { assertNotAllotted } from "./vehicleAllotments";
 import { activeSaleOf, assertMastersEditable } from "./vehicleBilling";
 import { otherDealerVehiclePopup } from "./vehicleChecks";
 import { assertServiceBranch, assertStockLocation, insuranceSections, pdiSections, rtoSections, stockLocationSections, stockLocations, stockLocationsId, syncServiceTracker, transferSections } from "./vehicles";
@@ -164,6 +165,7 @@ export async function rtoUpdateAction(id: string, _prev: ActionState, formData: 
     const vehicle = await getOwned(user, "vehicles", id);
     if (vehicle.status === "OTHER DEALER SOLD") throw new RuleError("This vehicle was sold to another dealer. Reset the other dealer sale first.");
     await noBillingInProgress(id);
+    assertNotAllotted(vehicle);
     const parsed = parseForm(rtoSections, formData);
     if ("state" in parsed) return parsed.state;
     const v = parsed.values;
@@ -223,6 +225,7 @@ export async function transferAction(id: string, _prev: ActionState, formData: F
     const vehicle = await getOwned(user, "vehicles", id);
     if (vehicle.status !== "STOCK") throw new RuleError("Only a vehicle in STOCK can be sold to another dealer.");
     await noBillingInProgress(id);
+    assertNotAllotted(vehicle);
     const parsed = parseForm(transferSections, formData);
     if ("state" in parsed) return parsed.state;
     const v = parsed.values;
@@ -291,6 +294,7 @@ export async function renewInsuranceAction(id: string, _prev: ActionState, formD
 
 export async function deleteVehiclesAction(ids: string[]): Promise<ActionState> {
   return deleteRecords("vehicles", ids, "vehicle", (v) => v.chassisNo, async (v, tx) => {
+    if (v.allotmentId) throw new RuleError(`${v.chassisNo} is allotted to a customer. Cancel its allotment in Vehicle Allotment first.`);
     for (const s of await tx.list("vehicleSales", { vehicleId: v.id })) await tx.remove("vehicleSales", s.id);
     // remove the linked Service Tracker vehicle with its services and calls
     for (const sv of await tx.list("serviceVehicles", { sourceVehicleId: v.id })) {

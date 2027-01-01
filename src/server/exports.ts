@@ -22,6 +22,8 @@ import { alertColumns as vehicleAlertColumns, listVehicleAlerts } from "./module
 import { employeeColumnsFor, listEmployees } from "./modules/employees";
 import { payrollColumns, payrollView } from "./modules/payroll";
 import { dayRegister, employeeMonth, employeeMonthColumns, monthColumns, monthParam, monthRegister, registerColumns, sheetColumns, sheetExportRows } from "./modules/attendance";
+import { allotmentColumns, allotmentTab, listAllotments } from "./modules/vehicleAllotments";
+import { financeCaseColumns, listFinanceCases } from "./modules/vehicleFinance";
 import { insuranceColumns, listVehicles, soldColumns, stockColumns, transferColumns, vehicleColumns } from "./modules/vehicles";
 
 export interface ExportDef {
@@ -41,6 +43,8 @@ export const EXPORTS: Record<string, ExportDef> = {
   "vehicles-sold": { module: "soldVehicles", title: "Sold vehicles", columns: soldColumns, rows: async (u, sp) => (await listVehicles(u, sp, "sold", todayIST())).rows },
   "vehicles-transfer": { module: "otherDealerSale", title: "Other dealer sales", columns: transferColumns, rows: async (u, sp) => (await listVehicles(u, sp, "transfer", todayIST())).rows },
   "vehicles-insurance": { module: "vehicleInsurance", title: "Vehicle insurance", columns: insuranceColumns, rows: async (u, sp) => (await listVehicles(u, sp, "insurance", todayIST())).rows },
+  "vehicle-finance": { module: "financeTracker", title: "Vehicle finance cases", columns: financeCaseColumns, rows: async (u, sp) => (await listFinanceCases(u, sp)).rows },
+  "vehicle-allotments": { module: "financeTracker", title: "Vehicle allotments", columns: (_u, sp) => allotmentColumns({ tab: allotmentTab(sp).key }), rows: async (u, sp) => (await listAllotments(u, sp)).rows },
   "claims-warranty": { module: "warranty", title: "Warranty claims", columns: claimColumns, rows: async (u, sp) => (await listClaims(u, CLAIM_KINDS.warranty.type, "warranty", sp)).rows },
   "claims-fsc": { module: "fsc", title: "FSC claims", columns: claimColumns, rows: async (u, sp) => (await listClaims(u, CLAIM_KINDS.fsc.type, "fsc", sp)).rows },
   "other-claims": { module: "otherClaims", title: "Other claims", columns: otherClaimColumns, rows: async (u, sp) => (await listOtherClaims(u, sp)).rows },

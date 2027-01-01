@@ -93,6 +93,10 @@ export default async function NewBillingPage({ searchParams }: { searchParams: P
   const v = ensureVisible(user, await store.get("vehicles", sp.vehicle));
   const [profile, masters, customerTypes, sales] = await Promise.all([billingProfile(v.dealerId), billingMasters(v.dealerId), customerTypeOptions(user), store.list("vehicleSales", { dealerId: v.dealerId })]);
   const model = modelFor(masters, v.modelDescription);
+  // an allotted vehicle: the customer of its finance case fills in
+  const allotment = v.allotmentId ? await store.get("vehicleAllotments", v.allotmentId) : null;
+  const financeCase = allotment && (await store.get("financeCases", allotment.caseId));
+  const financiers = nameOptions(masters.filter((m) => m.kind === "Financier"));
   const missing = missingProfile(profile);
   const existing = sales.find((s) => s.vehicleId === v.id && s.status !== "Cancelled");
   const today = todayIST();
@@ -131,7 +135,7 @@ export default async function NewBillingPage({ searchParams }: { searchParams: P
         {problem ? (
           <Notice kind="warn">{problem}</Notice>
         ) : (
-          <Card title="Step 1 · Customer details">
+          <Card title="Step 1 · Customer details" description={allotment ? `Allotted to ${allotment.customerName} (${allotment.caseNo}). Name, father's name, mobile and financier are filled from the finance case; check them.` : undefined}>
             <EntityForm
               sections={step1Sections}
               defaults={{
@@ -140,8 +144,14 @@ export default async function NewBillingPage({ searchParams }: { searchParams: P
                 price: String(model?.price ?? ""),
                 state: profile.state,
                 branchId: v.branchId,
+                ...(financeCase && {
+                  customerName: financeCase.customerName.toUpperCase(),
+                  relationName: financeCase.fatherName.toUpperCase(),
+                  mobile: financeCase.mobile,
+                  financierName: financiers.some((f) => f.value === financeCase.financeCompany) ? financeCase.financeCompany : "",
+                }),
               }}
-              dynamicOptions={{ customerType: customerTypes, financierName: nameOptions(masters.filter((m) => m.kind === "Financier")) }}
+              dynamicOptions={{ customerType: customerTypes, financierName: financiers }}
               action={saveStep1Action.bind(null, v.id, "")}
               submitLabel="Save step 1 (RTO)"
               cancelHref="/vehicle-billing/new"

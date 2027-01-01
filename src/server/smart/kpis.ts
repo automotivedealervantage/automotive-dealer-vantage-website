@@ -10,6 +10,7 @@ import { fyOf } from "@/lib/wpr";
 import { loadScoped, type SP } from "@/server/common";
 import { visibleComplaints } from "@/server/modules/complaints";
 import { loadDockets } from "@/server/modules/courierDockets";
+import { shownStatus } from "@/server/modules/vehicles";
 import { inScope, nameMaps, resolveViewScope } from "@/server/scope";
 import { getStore } from "@/server/store";
 
@@ -204,10 +205,10 @@ export const KPIS: Kpi[] = [
   {
     key: "stock", label: "Vehicles in stock", group: "Sales", modules: ["vehicles"], unit: "count", basis: "now", better: null, tone: "blue",
     source: "Vehicle Master", sourceHref: "/vehicles?status=STOCK",
-    definition: "Vehicles with status STOCK today. Stock value is not shown because the DMS has no purchase cost.",
+    definition: "Vehicles in stock today; allotted vehicles are counted until they are delivered. Stock value is not shown because the DMS has no purchase cost.",
     load: async (d) => {
       const rows = await d.rows("vehicles");
-      return { seen: seenOf(rows), recs: rows.filter((v) => v.status === "STOCK").map((v) => ({ ...at(v), href: `/vehicles/${v.id}`, ref: v.chassisNo, party: v.modelDescription, date: v.billingDate, status: v.status, amount: 0 })) };
+      return { seen: seenOf(rows), recs: rows.filter((v) => shownStatus(v) === "STOCK").map((v) => ({ ...at(v), href: `/vehicles/${v.id}`, ref: v.chassisNo, party: v.modelDescription, date: v.billingDate, status: v.status, amount: 0 })) };
     },
   },
   {

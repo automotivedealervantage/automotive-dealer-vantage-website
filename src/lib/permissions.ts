@@ -107,6 +107,7 @@ export type ModuleKey =
 type FeatureKey =
   | "vehicleStock"
   | "vehicleBilling"
+  | "financeTracker"
   | "soldVehicles"
   | "otherDealerSale"
   | "vehicleInsurance"
@@ -124,6 +125,7 @@ type FeatureKey =
 const MODULE_OF: Record<Exclude<FeatureKey, "employeeApp">, ModuleKey> = {
   vehicleStock: "vehicles",
   vehicleBilling: "vehicles",
+  financeTracker: "vehicles",
   soldVehicles: "vehicles",
   otherDealerSale: "vehicles",
   vehicleInsurance: "vehicles",
@@ -169,6 +171,7 @@ export const FEATURES: { title: string; items: Feature[] }[] = [
         parts: [
           { key: "vehicleStock", label: "Stock Vehicles" },
           { key: "vehicleBilling", label: "Vehicle Billing", hint: "Billing, Form 21, tax invoice and Billing Masters" },
+          { key: "financeTracker", label: "Vehicle Finance Tracker", hint: "Finance cases and Vehicle Allotment" },
           { key: "soldVehicles", label: "Sold Vehicles" },
           { key: "otherDealerSale", label: "Other Dealer Sale" },
           { key: "vehicleInsurance", label: "Vehicle Insurance" },
@@ -460,6 +463,8 @@ export const NAV: NavGroup[] = [
       { href: "/vehicles", label: "Vehicle Master", module: "vehicles", icon: "car" },
       { href: "/vehicles/stock", label: "Stock Vehicles", module: "vehicleStock", icon: "layers" },
       { href: "/vehicles/locations", label: "Stock Locations", module: "vehicles", icon: "gear" },
+      { href: "/vehicle-finance", label: "Vehicle Finance Tracker", module: "financeTracker", icon: "rupee" },
+      { href: "/vehicle-allotments", label: "Vehicle Allotment", module: "financeTracker", icon: "tag" },
       { href: "/vehicle-billing", label: "Vehicle Billing", module: "vehicleBilling", icon: "rupee" },
       { href: "/vehicle-billing/masters", label: "Billing Masters", module: "vehicleBilling", icon: "gear" },
       { href: "/vehicles/sold", label: "Sold Vehicles", module: "soldVehicles", icon: "tag" },

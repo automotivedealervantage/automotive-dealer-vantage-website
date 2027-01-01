@@ -4,7 +4,7 @@ import { ButtonLink } from "@/components/ui";
 import { todayIST } from "@/lib/dates";
 import { requireModule } from "@/server/auth/dal";
 import { formScope, readSP } from "@/server/common";
-import { listVehicles, STOCK_AGE_BANDS, stockColumns, stockLocationOptions } from "@/server/modules/vehicles";
+import { listVehicles, STOCK_AGE_BANDS, STOCK_VIEWS, stockColumns, stockLocationOptions } from "@/server/modules/vehicles";
 
 export const metadata: Metadata = { title: "Stock Vehicles" };
 
@@ -15,7 +15,7 @@ export default async function StockVehiclesPage({ searchParams }: { searchParams
   return (
     <ListLayout
       title="Stock Vehicles"
-      description="Vehicles in stock (not yet sold), oldest billing date first. Open a vehicle to enter its RTO or other dealer sale."
+      description="Vehicles in stock (not yet sold), oldest billing date first. An allotted vehicle stays here until it is delivered. Open a vehicle to enter its RTO or other dealer sale."
       path="/vehicles/stock"
       sp={sp}
       exportKey="vehicles-stock"
@@ -32,6 +32,7 @@ export default async function StockVehiclesPage({ searchParams }: { searchParams
       search="Chassis, engine, model, invoice, purchase dealer"
       date="Billing date"
       selects={[
+        { name: "status", label: "Status", allLabel: "Active stock", options: STOCK_VIEWS },
         { name: "age", label: "Stock age", options: [...STOCK_AGE_BANDS] },
         { name: "location", label: "Location", options: [...new Set([...locations.map((o) => o.value), ...rows.map((r) => String(r.stockLocation ?? ""))])].filter(Boolean) },
         { name: "purchase", label: "Purchase type", options: ["TVSM", "DEALER"] },

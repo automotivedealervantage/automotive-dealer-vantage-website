@@ -3,9 +3,9 @@ import { notFound } from "next/navigation";
 import { EntityForm } from "@/components/EntityForm";
 import { Card, PageHeader } from "@/components/ui";
 import { formatTimestamp } from "@/lib/dates";
-import { normalizeOptions, valuesFrom } from "@/lib/forms";
+import { valuesFrom } from "@/lib/forms";
 import type { BillingMasterKind } from "@/lib/types";
-import { BODY_TYPES, EXCEL_MODELS, VEHICLE_CLASSES } from "@/lib/vehicleBilling";
+import { BODY_TYPES, EXCEL_MODELS } from "@/lib/vehicleBilling";
 import { requireModule } from "@/server/auth/dal";
 import { readSP } from "@/server/common";
 import { billingDealerId, billingMasters, canEditMasters, form21Models, form21ModelSections, modelSections, nameMasterSections } from "@/server/modules/vehicleBilling";
@@ -18,7 +18,7 @@ const TITLES: Record<BillingMasterKind, string> = { Model: "model", Financier: "
 export default async function BillingMasterEditPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireModule("vehicleBilling");
   const sp = await readSP(searchParams);
-  const form21Options = { form21Body: normalizeOptions(BODY_TYPES), vehicleClass: normalizeOptions(VEHICLE_CLASSES) };
+  const bodyTypes = BODY_TYPES.map((b) => ({ value: b, label: b }));
   if (sp.kind === "Form21") {
     if (user.role !== "SUPER_ADMIN") notFound();
     const model = sp.model ? (await form21Models()).find((m) => m.name === sp.model) : undefined;
@@ -33,7 +33,7 @@ export default async function BillingMasterEditPage({ searchParams }: { searchPa
           <EntityForm
             sections={[{ fields: fields.map((f) => (f.name === "name" ? { ...f, readOnly: fixed } : f)) }]}
             defaults={model ? { name: model.name, ...model.specs } : { makerName: "TVS MOTOR COMPANY LIMITED" }}
-            dynamicOptions={form21Options}
+            dynamicOptions={{ form21Body: bodyTypes }}
             action={saveForm21ModelAction.bind(null, model?.name ?? "")}
             submitLabel="Save for all dealers"
             cancelHref="/vehicle-billing/masters"
@@ -59,7 +59,7 @@ export default async function BillingMasterEditPage({ searchParams }: { searchPa
             sections={sections}
             defaults={record ? { ...valuesFrom(sections, record), active: record.active ? "Active" : "Inactive" } : { active: "Active" }}
             action={saveBillingMasterAction.bind(null, dealerId, kind, record?.id ?? "")}
-            dynamicOptions={{ ...form21Options, name: common.map((m) => ({ value: m.name, label: m.name })) }}
+            dynamicOptions={{ form21Body: bodyTypes, name: common.map((m) => ({ value: m.name, label: m.name })) }}
             presets={{ field: "name", values: Object.fromEntries(common.map((m) => [m.name, m.specs])) }}
             submitLabel="Save"
             cancelHref={back}

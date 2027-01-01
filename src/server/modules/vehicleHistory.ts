@@ -1,8 +1,9 @@
 import "server-only";
 import { formatDate, nowISTLocal } from "@/lib/dates";
+import { PENDING_DELIVERY } from "@/lib/vehicleFinance";
 import { canAccess, type SessionUser } from "@/lib/permissions";
 import type { Column, Row } from "@/lib/table";
-import type { Vehicle, VehicleStatus } from "@/lib/types";
+import type { Vehicle } from "@/lib/types";
 import { getStore } from "@/server/store";
 
 export const vehicleHistoryColumns: Column[] = [
@@ -22,7 +23,7 @@ interface Entry {
   enteredOn?: string;
   by?: string;
   /** set only when this entry changes it; other rows show the value of the row before */
-  status?: VehicleStatus;
+  status?: string;
   location?: string;
 }
 
@@ -35,7 +36,11 @@ const day = (iso: string) => nowISTLocal(new Date(iso)).slice(0, 10);
  */
 export async function vehicleHistory(user: SessionUser, v: Vehicle): Promise<Row[]> {
   const store = getStore();
-  const [logList, saleList] = await Promise.all([store.list("auditLogs", { dealerId: v.dealerId, branchId: v.branchId, entityId: v.id }), store.list("vehicleSales", { vehicleId: v.id })]);
+  const [logList, saleList, allotments] = await Promise.all([
+    store.list("auditLogs", { dealerId: v.dealerId, branchId: v.branchId, entityId: v.id }),
+    store.list("vehicleSales", { vehicleId: v.id }),
+    store.list("vehicleAllotments", { vehicleId: v.id }),
+  ]);
   const logs = logList.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const sales = saleList.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const invoiced = sales.find((s) => s.status === "Invoiced");
@@ -60,8 +65,9 @@ export async function vehicleHistory(user: SessionUser, v: Vehicle): Promise<Row
     ...moves.map((m) => ({ date: day(m.log.createdAt), location: m.to, event: "Stock location changed", details: `${m.from} → ${m.to}`, enteredOn: m.log.createdAt, by: m.log.actor })),
   ];
 
+  // an invoiced bill that was cancelled came back through its allotment, whose rows tell it below
   if (canAccess(user, "vehicleBilling")) {
-    for (const s of sales.filter((x) => x.status !== "Invoiced")) {
+    for (const s of sales.filter((x) => x.status !== "Invoiced" && !x.invoice)) {
       list.push({ date: s.invoiceDate, event: "Vehicle billing started", details: `Bill ${s.invoiceNo}`, enteredOn: s.createdAt, by: s.history[0]?.by });
       const end = s.status === "Cancelled" ? s.history.at(-1) : undefined;
       if (end) list.push({ date: day(end.at), event: "Vehicle billing cancelled", details: `Bill ${s.invoiceNo}`, enteredOn: end.at, by: end.by });
@@ -85,12 +91,24 @@ export async function vehicleHistory(user: SessionUser, v: Vehicle): Promise<Row
   if (v.status === "OTHER DEALER SOLD" && transfers.at(-1)?.action !== "update")
     list.push({ date: v.dealerSaleDate || day(v.updatedAt), status: "OTHER DEALER SOLD", event: "Sold to other dealer", details: `${v.receivingDealerName} (${v.receivingDealerLocation})` });
 
+  for (const a of allotments.sort((x, y) => x.createdAt.localeCompare(y.createdAt))) {
+    for (const h of a.history) {
+      const status = { "Vehicle allotted": PENDING_DELIVERY, Delivered: "DELIVERED", Invoiced: "SOLD", "Allotment cancelled": "STOCK", "Vehicle returned to stock": "STOCK" }[h.event];
+      // the sale itself is the row "Sold to customer" below, unless the vehicle came back
+      if (!status || (h.event === "Invoiced" && !a.returned)) continue;
+      const billedEarlier = h.event === "Delivered" && !!a.invoicedAt && a.invoicedAt < h.at;
+      list.push({ date: day(h.at), status: billedEarlier ? "SOLD" : status, event: h.event, details: `${a.allotmentNo}: ${h.details}`, enteredOn: h.at, by: h.by });
+    }
+  }
+
   if (soldOn) {
     const rto = logs.find((l) => l.entity === "vehicle RTO");
     const registered = `${v.registrationNo || "Registration no. not entered"}, registered ${formatDate(v.registrationDate)}`;
     if (invoiced) {
       const step3 = invoiced.history.find((h) => h.changes.some((c) => c.startsWith("Step 3")));
-      list.push({ date: soldOn, status: "SOLD", event: "Sold to customer", details: `${v.customerName}, bill ${invoiced.invoiceNo}`, enteredOn: step3?.at, by: step3?.by });
+      // an allotted vehicle follows the order things were entered, so a back-dated bill does not come before its allotment
+      const soldDay = v.allotmentId && step3 ? day(step3.at) : soldOn;
+      list.push({ date: soldDay, status: "SOLD", event: "Sold to customer", details: `${v.customerName}, bill ${invoiced.invoiceNo}`, enteredOn: step3?.at, by: step3?.by });
       list.push({ date: v.registrationDate || soldOn, event: "RTO registration", details: registered, enteredOn: step3?.at, by: step3?.by });
     } else list.push({ date: soldOn, status: "SOLD", event: "Sold to customer", details: `${v.customerName}, ${registered}`, enteredOn: rto?.createdAt, by: rto?.actor });
   }
@@ -99,7 +117,7 @@ export async function vehicleHistory(user: SessionUser, v: Vehicle): Promise<Row
     list.push({ date: day(h.savedAt), event: "Insurance renewed", details: `${next.company}, policy ${next.policyNo || "—"}, valid till ${formatDate(next.expiryDate)}`, enteredOn: h.savedAt, by: h.savedBy });
   });
 
-  let status: VehicleStatus = "STOCK";
+  let status = "STOCK";
   let location = "";
   // the history starts at the PDI entry, also when a sale dated before it was entered later
   const [pdiEntry, ...rest] = list;
@@ -107,7 +125,7 @@ export async function vehicleHistory(user: SessionUser, v: Vehicle): Promise<Row
     .map((e, i) => {
       status = e.status ?? status;
       location = e.location ?? location;
-      return { id: String(i), date: e.date, status, location: status === "STOCK" ? location : "", event: e.event, details: e.details, enteredOn: e.enteredOn ?? "", by: e.by || "—" };
+      return { id: String(i), date: e.date, status, location: status === "STOCK" || status === PENDING_DELIVERY ? location : "", event: e.event, details: e.details, enteredOn: e.enteredOn ?? "", by: e.by || "—" };
     })
     .reverse();
 }

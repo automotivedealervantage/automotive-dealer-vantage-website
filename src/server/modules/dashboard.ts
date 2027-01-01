@@ -18,6 +18,7 @@ import type { Stat, Tone } from "@/lib/table";
 import { loadScoped, type SP } from "@/server/common";
 import { collectAlerts } from "./alerts";
 import { pendingComplaints } from "./complaints";
+import { shownStatus } from "./vehicles";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const STATUS_TONE: Record<string, Tone> = { Pending: "orange", "Partially Credited": "blue", Credited: "green", Rejected: "red", Hold: "purple" };
@@ -50,13 +51,14 @@ export async function dashboardData(user: SessionUser, sp: SP): Promise<Dashboar
 
   if (canAccess(user, "vehicles")) {
     const { rows } = await loadScoped(user, "vehicles", sp);
-    const stock = rows.filter((v) => v.status === "STOCK");
+    const stock = rows.filter((v) => shownStatus(v) === "STOCK");
     const soldMonth = rows.filter((v) => v.status === "SOLD" && v.registrationDate.startsWith(month)).length;
     const expiring = rows.filter((v) => v.status === "SOLD" && ["Expiring Soon", "Expired"].includes(insuranceStatus(v, today))).length;
     stats.push({ label: "Vehicles in stock", value: count(stock.length), tone: "blue", href: "/vehicles?status=STOCK", sub: `${soldMonth} retail sold this month` });
     if (canAccess(user, "vehicleInsurance")) stats.push({ label: "Insurance follow-up", value: count(expiring), tone: "orange", href: "/vehicles/insurance?insurance=Expiring+Soon", sub: "expiring or expired" });
     data.vehicles = [
       { label: "Stock", value: stock.length, tone: "blue" },
+      { label: "Delivered, not billed", value: rows.filter((v) => shownStatus(v) === "DELIVERED").length, tone: "teal" },
       { label: "Retail sold", value: rows.filter((v) => v.status === "SOLD").length, tone: "green" },
       { label: "Other dealer sold", value: rows.filter((v) => v.status === "OTHER DEALER SOLD").length, tone: "purple" },
     ];

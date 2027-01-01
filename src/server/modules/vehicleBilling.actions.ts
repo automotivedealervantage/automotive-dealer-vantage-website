@@ -35,6 +35,7 @@ import {
   step2Sections,
   step3Sections,
 } from "./vehicleBilling";
+import { invoiceAllotment } from "./vehicleAllotments";
 import { assertServiceBranch, currentServiceBranch, syncServiceTracker } from "./vehicles";
 
 const at = () => new Date().toISOString();
@@ -328,6 +329,7 @@ export async function saveStep3Action(saleId: string, _prev: ActionState, formDa
             history: [...s.history, { at: at(), by: user.username, changes: [`Step 3 (Tax Invoice) saved: ${money(price)}, ${registrationNo}, ${v.insuranceCompany}; vehicle marked SOLD, service branch ${serviceBranch.name}`] }],
           });
           const updated = await tx.update("vehicles", vehicle.id, {
+            ...(await invoiceAllotment(tx, user.username, fresh, s)),
             status: "SOLD",
             customerName: s.customerName,
             mobileNo: s.mobile,
@@ -466,6 +468,7 @@ export async function modifyInvoicedSaleAction(saleId: string, _prev: ActionStat
             ...(changed("insuranceExpiryDate") ? { insuranceExpiryDate: text.insuranceExpiryDate } : {}),
           };
           if (Object.keys(patch).length) await syncServiceTracker(tx, await tx.update("vehicles", s.vehicleId, patch));
+          await invoiceAllotment(tx, user.username, fresh, { id: saleId, invoiceNo: v.invoiceNo });
           await audit(user, "update", "vehicle billing", saleId, `Invoiced bill ${s.invoiceNo} of ${s.chassisNo} modified (${v.reason}): ${changes.join("; ")}`, { dealerId: s.dealerId, branchId: s.branchId }, tx);
         }),
       () => ({ id: saleId, href: `/vehicle-billing/${saleId}` }),

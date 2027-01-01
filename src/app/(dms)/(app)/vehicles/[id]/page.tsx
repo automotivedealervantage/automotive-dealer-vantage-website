@@ -14,6 +14,7 @@ import { pdiSections, PURCHASE_DEALER_AUTOFILL, stockLocationOptions } from "@/s
 import { pdiCheckAction } from "@/server/modules/vehicleChecks.actions";
 import { updateVehicleAction } from "@/server/modules/vehicles.actions";
 import { canAccess } from "@/lib/permissions";
+import { shownStatus } from "@/server/modules/vehicles";
 import { activeSaleOf } from "@/server/modules/vehicleBilling";
 import { ensureVisible, nameMaps, userCanSee } from "@/server/scope";
 import { getStore } from "@/server/store";
@@ -35,6 +36,8 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
   const v = ensureVisible(user, await store.get("vehicles", id));
   const [names, serviceVehicle, sale, history, stockLocation] = await Promise.all([nameMaps(), store.list("serviceVehicles", { sourceVehicleId: v.id }).then((l) => l[0]), activeSaleOf(v.id), vehicleHistory(user, v), stockLocationOptions(user, v.dealerId)]);
   const today = todayIST();
+  // sold only through Vehicle Billing until the allotment is cancelled
+  const allotted = v.status === "STOCK" && !!v.allotmentId;
   const canEdit = v.status === "STOCK" || user.role === "SUPER_ADMIN";
 
   return (
@@ -43,10 +46,10 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
         title={v.chassisNo}
         description={
           <>
-            {v.modelDescription} · <Badge value={v.status} /> · {names.branch.get(v.branchId)} ({names.dealer.get(v.dealerId)})
+            {v.modelDescription} · <Badge value={v.allotmentStatus && v.status === "STOCK" ? v.allotmentStatus : v.status} /> · {names.branch.get(v.branchId)} ({names.dealer.get(v.dealerId)})
           </>
         }
-        back={{ href: v.status === "SOLD" && canAccess(user, "soldVehicles") ? "/vehicles/sold" : v.status === "OTHER DEALER SOLD" && canAccess(user, "otherDealerSale") ? "/vehicles/other-dealer-sales" : v.status === "STOCK" && canAccess(user, "vehicleStock") ? "/vehicles/stock" : "/vehicles", label: "Vehicles" }}
+        back={{ href: v.status === "SOLD" && canAccess(user, "soldVehicles") ? "/vehicles/sold" : v.status === "OTHER DEALER SOLD" && canAccess(user, "otherDealerSale") ? "/vehicles/other-dealer-sales" : shownStatus(v) === "STOCK" && canAccess(user, "vehicleStock") ? "/vehicles/stock" : "/vehicles", label: "Vehicles" }}
         actions={
           <>
             {canAccess(user, "vehicleAlerts") && (
@@ -68,12 +71,25 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
                 </ButtonLink>
               )
             )}
-            {v.status !== "OTHER DEALER SOLD" && (
+            {canAccess(user, "financeTracker") &&
+              (v.allotmentId ? (
+                <ButtonLink href={`/vehicle-allotments/${v.allotmentId}`} icon="tag">
+                  Allotment
+                </ButtonLink>
+              ) : (
+                v.status === "STOCK" &&
+                !sale && (
+                  <ButtonLink href={`/vehicle-allotments/new?vehicle=${v.id}`} icon="tag">
+                    Allot vehicle
+                  </ButtonLink>
+                )
+              ))}
+            {v.status !== "OTHER DEALER SOLD" && !allotted && (
               <ButtonLink href={`/vehicles/${v.id}/rto`} icon="file">
                 {v.status === "STOCK" ? "RTO update (retail sale)" : "Edit RTO details"}
               </ButtonLink>
             )}
-            {v.status === "STOCK" && canAccess(user, "otherDealerSale") && (
+            {v.status === "STOCK" && !allotted && canAccess(user, "otherDealerSale") && (
               <ButtonLink href={`/vehicles/${v.id}/transfer`} icon="swap">
                 Other dealer sale
               </ButtonLink>
