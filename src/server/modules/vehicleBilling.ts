@@ -109,7 +109,7 @@ export const profileSections: FormSection[] = [
   },
 ];
 
-const form21Fields: FieldDef[] = FORM21_SPEC_FIELDS.map(([name, label]) => ({ name, label, uppercase: true, maxLength: 80, suggest: name === "form21Body" }));
+const form21Fields: FieldDef[] = FORM21_SPEC_FIELDS.map(([name, label]) => ({ name, label, uppercase: true, maxLength: 80, suggest: name === "form21Body" || name === "vehicleClass" }));
 
 /** Super Admin: Form 21 details of one model for all dealers. */
 export const form21ModelSections: FormSection[] = [

@@ -1,9 +1,9 @@
 import "server-only";
-import type { FieldDef, FormSection } from "@/lib/forms";
+import type { FieldDef, FormSection, Option } from "@/lib/forms";
 import { canAccess, type SessionUser } from "@/lib/permissions";
 import { insuranceStatus, INSURANCE_STATUSES, serviceDueDates, serviceType } from "@/lib/rules";
 import type { Column, Row, Stat } from "@/lib/table";
-import type { Branch, Vehicle } from "@/lib/types";
+import type { Branch, StockLocation, Vehicle } from "@/lib/types";
 import { dateFilter, loadScoped, matches, RuleError, type SP } from "@/server/common";
 import { nameMaps } from "@/server/scope";
 import { getStore, type DataStore } from "@/server/store";
@@ -18,7 +18,36 @@ export function stockAgeBand(v: Vehicle, today: string): string {
   const days = Math.round((Date.parse(today) - Date.parse(v.billingDate)) / 86_400_000);
   return days <= 30 ? STOCK_AGE_BANDS[0] : days <= 60 ? STOCK_AGE_BANDS[1] : STOCK_AGE_BANDS[2];
 }
-export const STOCK_LOCATIONS = ["Showroom", "Godown", "Display", "Workshop", "In Transit"] as const;
+
+/** Every dealer starts with these and can change them. */
+const STANDARD_LOCATIONS: StockLocation[] = ["Showroom", "Godown", "Display", "Workshop", "In Transit"].map((name) => ({ name, active: true }));
+
+export const stockLocationsId = (dealerId: string) => `stockLocations_${dealerId}`;
+
+export async function stockLocations(dealerId: string, store: Pick<DataStore, "get"> = getStore()): Promise<StockLocation[]> {
+  return (await store.get("settings", stockLocationsId(dealerId)))?.stockLocations ?? STANDARD_LOCATIONS;
+}
+
+/** Active locations for a select (Super Admin on a new vehicle: of all dealers, checked when saving). */
+export async function stockLocationOptions(user: SessionUser, dealerId = user.dealerId): Promise<Option[]> {
+  const ids = dealerId ? [dealerId] : (await getStore().list("dealers")).map((d) => d.id);
+  const lists = await Promise.all(ids.map((id) => stockLocations(id)));
+  return [...new Set(lists.flat().filter((l) => l.active).map((l) => l.name))].map((n) => ({ value: n, label: n }));
+}
+
+/** `current`: a location the vehicle already has may stay, even when it is no longer offered. */
+export async function assertStockLocation(dealerId: string, name: string, current = ""): Promise<void> {
+  if (name !== current && !(await stockLocations(dealerId)).some((l) => l.active && l.name === name)) throw new RuleError(`Stock location "${name}" is not in this dealer's list. Add it in Stock Locations.`);
+}
+
+export const stockLocationSections: FormSection[] = [
+  {
+    fields: [
+      { name: "name", label: "Stock location", required: true, maxLength: 60 },
+      { name: "active", label: "Status", type: "select", required: true, options: ["Active", "Inactive"] },
+    ],
+  },
+];
 
 // ---------------------------------------------------------------------------
 // Forms
@@ -32,7 +61,7 @@ export const pdiSections: FormSection[] = [
       { name: "engineNo", label: "Engine / Motor no.", required: true, uppercase: true, maxLength: 30 },
       { name: "batterySlNo", label: "Battery serial no.", uppercase: true, maxLength: 40 },
       { name: "modelDescription", label: "Model description", required: true, maxLength: 120 },
-      { name: "stockLocation", label: "Stock location", type: "select", options: STOCK_LOCATIONS, required: true },
+      { name: "stockLocation", label: "Stock location", type: "select", dynamic: true, required: true },
     ],
   },
   {

@@ -11,9 +11,9 @@ import { assertModule, assertSuperAdmin } from "@/server/auth/dal";
 import { audit, changedFields } from "@/server/audit";
 import { assertCustomerType, deleteRecords, fail, getOwned, guarded, parseForm, RuleError, writeScope } from "@/server/common";
 import { getStore } from "@/server/store";
-import { activeSaleOf } from "./vehicleBilling";
+import { activeSaleOf, assertMastersEditable } from "./vehicleBilling";
 import { otherDealerVehiclePopup } from "./vehicleChecks";
-import { assertServiceBranch, insuranceSections, pdiSections, rtoSections, syncServiceTracker, transferSections } from "./vehicles";
+import { assertServiceBranch, assertStockLocation, insuranceSections, pdiSections, rtoSections, stockLocationSections, stockLocations, stockLocationsId, syncServiceTracker, transferSections } from "./vehicles";
 
 async function duplicateCheck(dealerId: string, v: FormValues, exceptId?: string): Promise<Record<string, string>> {
   const list = await getStore().list("vehicles", { dealerId });
@@ -58,6 +58,7 @@ export async function createVehicleAction(_prev: ActionState, formData: FormData
     // central Sales model: new vehicles (PDI) only at the dealer's central Sales branch
     if (dealer.salesModelActive && dealer.centralSalesBranchId && branch.id !== dealer.centralSalesBranchId)
       throw new RuleError("PDI entry is done at this dealer's central Sales branch. Select that branch.");
+    await assertStockLocation(dealer.id, parsed.values.stockLocation);
     const dup = await duplicateCheck(dealer.id, parsed.values);
     if (Object.keys(dup).length) return fail(dup);
     const popup = await otherDealerVehiclePopup(dealer.id, parsed.values.chassisNo, parsed.values.engineNo);
@@ -99,6 +100,7 @@ export async function updateVehicleAction(id: string, _prev: ActionState, formDa
     if (vehicle.status !== "STOCK" && user.role !== "SUPER_ADMIN") throw new RuleError("Stock details of a sold vehicle can only be corrected by Super Admin.");
     const parsed = parseForm(pdiSections, formData);
     if ("state" in parsed) return parsed.state;
+    await assertStockLocation(vehicle.dealerId, parsed.values.stockLocation, vehicle.stockLocation);
     const dup = await duplicateCheck(vehicle.dealerId, parsed.values, vehicle.id);
     if (Object.keys(dup).length) return fail(dup);
     const popup = await otherDealerVehiclePopup(vehicle.dealerId, parsed.values.chassisNo, parsed.values.engineNo, vehicle.id);
@@ -114,6 +116,46 @@ export async function updateVehicleAction(id: string, _prev: ActionState, formDa
     }), () => ({ id, href: `/vehicles/${id}` }));
     return { ok: true, message: "Vehicle details saved." };
   });
+}
+
+/** Adds a stock location (`oldName` blank) or changes one; a new name also goes to the vehicles that are there. */
+export async function saveStockLocationAction(dealerId: string, oldName: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  const result = await guarded(async () => {
+    const user = await assertModule("vehicles");
+    assertMastersEditable(user, dealerId);
+    const store = getStore();
+    if (!(await store.get("dealers", dealerId))) throw new RuleError("Dealer not found.");
+    const parsed = parseForm(stockLocationSections, formData);
+    if ("state" in parsed) return parsed.state;
+    const name = parsed.values.name.replace(/\s+/g, " ");
+    // these separate the old and new value in the activity log the vehicle history reads
+    if (/[;→]/.test(name)) return fail({ name: "Do not use ; or → in the name." });
+    const item = { name, active: parsed.values.active === "Active" };
+    const check = (list: { name: string }[]) => {
+      if (oldName && !list.some((l) => l.name === oldName)) throw new RuleError("This location was changed meanwhile; open the list again.");
+      if (list.some((l) => l.name !== oldName && l.name.toLowerCase() === name.toLowerCase())) throw new RuleError(`${name} is already in the list.`);
+    };
+    check(await stockLocations(dealerId));
+    // vehicles first: if saving stops half way, saving the same change again completes it
+    const there = oldName && oldName !== name ? await store.list("vehicles", { dealerId, stockLocation: oldName }, { fields: ["chassisNo"] }) : [];
+    for (let i = 0; i < there.length; i += 400)
+      await store.transaction(async (tx) => {
+        for (const v of there.slice(i, i + 400)) await tx.update("vehicles", v.id, { stockLocation: name });
+      });
+    await store.transaction(async (tx) => {
+      const id = stockLocationsId(dealerId);
+      const saved = await tx.get("settings", id);
+      const list = await stockLocations(dealerId, tx);
+      check(list);
+      const next = oldName ? list.map((l) => (l.name === oldName ? item : l)) : [...list, item];
+      if (saved) await tx.update("settings", id, { stockLocations: next });
+      else await tx.create("settings", { id, stockLocations: next });
+      await audit(user, oldName ? "update" : "create", "stock location", id, oldName ? `Stock location ${oldName} → ${name}, ${parsed.values.active}${there.length ? ` (${there.length} vehicle(s) changed)` : ""}` : `Stock location ${name} added`, { dealerId, branchId: "" }, tx);
+    });
+    return { ok: true };
+  });
+  if (result.ok) redirect(`/vehicles/locations?dealer=${dealerId}&saved=1`);
+  return result;
 }
 
 export async function rtoUpdateAction(id: string, _prev: ActionState, formData: FormData): Promise<ActionState> {

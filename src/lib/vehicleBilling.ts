@@ -10,9 +10,12 @@ export const BILLING_STEPS = [
 
 export const GST_RATES = ["5", "12", "18", "28"] as const;
 
-export const BODY_TYPES = ["OPEN BODY", "CLOSE BODY"] as const;
+export const BODY_TYPES = ["OPEN BODY", "CLOSE BODY", "3 WHEELER", "BOLTED ON CHASSIS"] as const;
 
-const KARGO_HD: Form21Specs = { vehicleClass: "L5N-LOAD CARRIER", makerName: "TVS MOTOR COMPANY LIMITED", seating: "1", frontAxle: "261KG", rearAxle: "737KG", grossWeight: "998 KG", form21Body: BODY_TYPES[0] };
+/** Offered while typing the class of vehicle; any value is allowed. */
+export const VEHICLE_CLASSES = ["L5N-LOAD CARRIER", "PASSENGER CARRIER"] as const;
+
+const KARGO_HD: Form21Specs = { vehicleClass: VEHICLE_CLASSES[0], makerName: "TVS MOTOR COMPANY LIMITED", seating: "1", frontAxle: "261KG", rearAxle: "737KG", grossWeight: "998 KG", form21Body: BODY_TYPES[0] };
 
 /** Models of the dealer's Excel of 2026-12-23: the start of the common Form 21 list. */
 export const EXCEL_MODELS = [

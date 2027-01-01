@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/AppLink";
+import { DataTable } from "@/components/DataTable";
 import { EntityForm } from "@/components/EntityForm";
 import { SectionTabs } from "@/components/SectionTabs";
 import { Badge, ButtonLink, Card, Details, Notice, PageHeader } from "@/components/ui";
@@ -8,7 +9,8 @@ import { valuesFrom } from "@/lib/forms";
 import { insuranceStatus } from "@/lib/rules";
 import { requireModule } from "@/server/auth/dal";
 import { readSP } from "@/server/common";
-import { pdiSections, PURCHASE_DEALER_AUTOFILL } from "@/server/modules/vehicles";
+import { vehicleHistory, vehicleHistoryColumns } from "@/server/modules/vehicleHistory";
+import { pdiSections, PURCHASE_DEALER_AUTOFILL, stockLocationOptions } from "@/server/modules/vehicles";
 import { pdiCheckAction } from "@/server/modules/vehicleChecks.actions";
 import { updateVehicleAction } from "@/server/modules/vehicles.actions";
 import { canAccess } from "@/lib/permissions";
@@ -31,7 +33,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
   const sp = await readSP(searchParams);
   const store = getStore();
   const v = ensureVisible(user, await store.get("vehicles", id));
-  const [names, serviceVehicle, sale] = await Promise.all([nameMaps(), store.list("serviceVehicles", { sourceVehicleId: v.id }).then((l) => l[0]), activeSaleOf(v.id)]);
+  const [names, serviceVehicle, sale, history, stockLocation] = await Promise.all([nameMaps(), store.list("serviceVehicles", { sourceVehicleId: v.id }).then((l) => l[0]), activeSaleOf(v.id), vehicleHistory(user, v), stockLocationOptions(user, v.dealerId)]);
   const today = todayIST();
   const canEdit = v.status === "STOCK" || user.role === "SUPER_ADMIN";
 
@@ -171,6 +173,16 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
               </Card>
             ),
           },
+          {
+            key: "history",
+            label: "Status history",
+            count: history.length,
+            content: (
+              <Card title="Vehicle status history" description="Every status and stock location of this vehicle by date, from its PDI entry. Newest first." flush>
+                <DataTable columns={vehicleHistoryColumns} rows={history} />
+              </Card>
+            ),
+          },
           v.insuranceHistory.length > 0 && {
             key: "insurance",
             label: "Insurance history",
@@ -214,6 +226,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
                     <EntityForm
                       sections={pdiSections}
                       defaults={{ ...valuesFrom(pdiSections, v), branchId: v.branchId }}
+                      dynamicOptions={{ stockLocation }}
                       autofill={PURCHASE_DEALER_AUTOFILL}
                       action={updateVehicleAction.bind(null, v.id)}
                       check={{ fields: ["chassisNo", "engineNo"], action: pdiCheckAction.bind(null, v.id) }}

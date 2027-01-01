@@ -7,7 +7,7 @@ import { EMPLOYEE_DEPARTMENTS, EMPLOYEE_DESIGNATIONS, type Branch, type Claim, t
 import type { UploadKey, UploadRowResult } from "@/lib/uploads";
 import { auditDocket, deliveredPatch, docketErrors, EMPTY_DOCKET, FIRST_DOCKET, firstDocket } from "@/server/modules/courierDockets";
 import { canSeeSalary, employeeSerial, freeEmployeeCode, reserveEmployeeId, takenEmployeeCodes } from "@/server/modules/employees";
-import { serviceBranches, STOCK_LOCATIONS, syncServiceTracker } from "@/server/modules/vehicles";
+import { serviceBranches, stockLocations, syncServiceTracker } from "@/server/modules/vehicles";
 import { getStore, type DataStore } from "@/server/store";
 import { amount, code, date, mobile, required, RowError, text, type Cell, type SheetRow } from "./excel";
 
@@ -40,15 +40,11 @@ async function inChunks<T>(items: T[], size: number, fn: (chunk: T[], tx: DataSt
 // PDI: create STOCK vehicles; duplicates skipped (never overwritten)
 // ---------------------------------------------------------------------------
 
-function stockLocation(value: string): string {
-  const known = STOCK_LOCATIONS.find((l) => l.toLowerCase() === value.toLowerCase());
-  return known ?? value;
-}
-
 const pdi: Processor = async (rows, { dealer, branch }) => {
   const store = getStore();
   // every dealer's vehicles (numbers only): a vehicle can be in one dealer's DMS only
   const [everywhere, dealers] = await Promise.all([store.list("vehicles", undefined, { fields: ["chassisNo", "engineNo"] }), store.list("dealers")]);
+  const locations = (await stockLocations(dealer.id)).map((l) => l.name);
   const existing = everywhere.filter((v) => v.dealerId === dealer.id);
   const chassisTaken = new Set(existing.map((v) => normalizeFrame(v.chassisNo)));
   const engineTaken = new Set(existing.map((v) => normalizeFrame(v.engineNo)).filter(Boolean));
@@ -106,7 +102,7 @@ const pdi: Processor = async (rows, { dealer, branch }) => {
         tvsmInvoiceNo,
         billingDate,
         modelDescription,
-        stockLocation: stockLocation(location),
+        stockLocation: locations.find((l) => l.toLowerCase() === location.toLowerCase()) ?? location,
         purchaseType,
         purchaseDealerName,
         purchaseDealerCode,

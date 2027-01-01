@@ -459,6 +459,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/vehicles", label: "Vehicle Master", module: "vehicles", icon: "car" },
       { href: "/vehicles/stock", label: "Stock Vehicles", module: "vehicleStock", icon: "layers" },
+      { href: "/vehicles/locations", label: "Stock Locations", module: "vehicles", icon: "gear" },
       { href: "/vehicle-billing", label: "Vehicle Billing", module: "vehicleBilling", icon: "rupee" },
       { href: "/vehicle-billing/masters", label: "Billing Masters", module: "vehicleBilling", icon: "gear" },
       { href: "/vehicles/sold", label: "Sold Vehicles", module: "soldVehicles", icon: "tag" },

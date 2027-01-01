@@ -4,14 +4,14 @@ import { ButtonLink } from "@/components/ui";
 import { todayIST } from "@/lib/dates";
 import { requireModule } from "@/server/auth/dal";
 import { formScope, readSP } from "@/server/common";
-import { listVehicles, STOCK_AGE_BANDS, STOCK_LOCATIONS, stockColumns } from "@/server/modules/vehicles";
+import { listVehicles, STOCK_AGE_BANDS, stockColumns, stockLocationOptions } from "@/server/modules/vehicles";
 
 export const metadata: Metadata = { title: "Stock Vehicles" };
 
 export default async function StockVehiclesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireModule("vehicleStock");
   const sp = await readSP(searchParams);
-  const [{ rows, stats }, scope] = await Promise.all([listVehicles(user, sp, "stock", todayIST()), formScope(user)]);
+  const [{ rows, stats }, scope, locations] = await Promise.all([listVehicles(user, sp, "stock", todayIST()), formScope(user), stockLocationOptions(user)]);
   return (
     <ListLayout
       title="Stock Vehicles"
@@ -33,7 +33,7 @@ export default async function StockVehiclesPage({ searchParams }: { searchParams
       date="Billing date"
       selects={[
         { name: "age", label: "Stock age", options: [...STOCK_AGE_BANDS] },
-        { name: "location", label: "Location", options: [...STOCK_LOCATIONS] },
+        { name: "location", label: "Location", options: [...new Set([...locations.map((o) => o.value), ...rows.map((r) => String(r.stockLocation ?? ""))])].filter(Boolean) },
         { name: "purchase", label: "Purchase type", options: ["TVSM", "DEALER"] },
       ]}
       columns={stockColumns}

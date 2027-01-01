@@ -131,6 +131,11 @@ export interface CustomerType extends ScopedRecord {
   active: boolean;
 }
 
+export interface StockLocation {
+  name: string;
+  active: boolean;
+}
+
 export type VehicleStatus = "STOCK" | "SOLD" | "OTHER DEALER SOLD";
 export type PurchaseType = "TVSM" | "DEALER";
 
@@ -1164,6 +1169,8 @@ export interface AppSetting extends BaseRecord {
   billingProfile?: VehicleBillingProfile;
   /** settings id "form21Models": Form 21 details of each model, common to all dealers */
   form21Models?: Form21Model[];
+  /** stock locations of one dealer (record stockLocations_<dealerId>) */
+  stockLocations?: StockLocation[];
   /** key that signs the branch QR codes, shared by the website and the admin app (id "attendanceQr") */
   qrKey?: string;
   /** day the reminders of one dealer were last worked out (id "alertRun_<dealerId>") */
